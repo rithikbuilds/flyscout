@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "computed_at": "2026-11-28T23:30:20.343458+00:00",
+    "computed_at": "2026-11-29T10:03:57.812736+00:00",
     "method": "Flywire-specific rule-based engine — corridor/impact/action from FLYWIRE_INTEL templates, urgency/confidence/ETA derived from change log trigger types and effective dates",
     "count": 10
   },
@@ -24,7 +24,7 @@
         "chg_pcm_ic_1786418656",
         "chg_clearly_global_1787021112"
       ],
-      "computed_at": "2026-11-28T23:30:20.343277+00:00",
+      "computed_at": "2026-11-29T10:03:57.812600+00:00",
       "is_stale": false
     },
     {
@@ -45,7 +45,7 @@
       "evidence_ids": [
         "seed_us_004"
       ],
-      "computed_at": "2026-11-28T23:30:20.343245+00:00",
+      "computed_at": "2026-11-29T10:03:57.812573+00:00",
       "is_stale": false
     },
     {
@@ -67,7 +67,7 @@
         "chg_au_rba_1793956029",
         "chg_au_rba_1795082641"
       ],
-      "computed_at": "2026-11-28T23:30:20.343324+00:00",
+      "computed_at": "2026-11-29T10:03:57.812664+00:00",
       "is_stale": false
     },
     {
@@ -88,7 +88,7 @@
       "evidence_ids": [
         "seed_known_au_debit_cnp"
       ],
-      "computed_at": "2026-11-28T23:30:20.343449+00:00",
+      "computed_at": "2026-11-29T10:03:57.812729+00:00",
       "is_stale": false
     },
     {
@@ -104,13 +104,13 @@
       "corridor": "US domestic payments — education, healthcare, travel (Visa/MC CNP)",
       "impact": "US has the highest CNP credit interchange globally (2.30–2.40% Visa Signature/Infinite). Reg II debit cap vacated by court (Aug 2025, stayed pending 8th Circuit appeal) — if upheld, US debit costs could rise 2–4x from current 21¢+5bps. Antitrust settlement caps qualifying consumer credit at 125bps from Mar 2025.",
       "action": "1. Identify what percentage of US volume is domestic debit — model 2x/4x cost scenarios.\n2. Verify whether Flywire's US institutional clients qualify for the 125bps antitrust cap.\n3. Monitor Eighth Circuit case docket — ruling timing determines urgency of debit cost action.\n4. Ensure US acquirer contracts allow interchange pass-through adjustment.",
-      "evidence": "Mastercard Interchange Fees 2026 — Chargebacks911 (2026-11-28) → Mastercard Interchange Fees 2026 — Chargebacks911 (2026-11-28)",
+      "evidence": "Mastercard Interchange Fees 2026 — Chargebacks911 (2026-11-28) → Mastercard Interchange Fees 2026 — Chargebacks911 (2026-11-29)",
       "evidence_url": "https://chargebacks911.com/mastercard-interchange-fees/",
       "evidence_ids": [
-        "chg_cb911_mc_1795860081",
-        "chg_cb911_mc_1795908613"
+        "chg_cb911_mc_1795908613",
+        "chg_cb911_mc_1795946632"
       ],
-      "computed_at": "2026-11-28T23:30:20.343220+00:00",
+      "computed_at": "2026-11-29T10:03:57.812556+00:00",
       "is_stale": false
     },
     {
@@ -132,13 +132,13 @@
         "chg_eu_eba_1789048483",
         "chg_eu_eba_1789134891"
       ],
-      "computed_at": "2026-11-28T23:30:20.343298+00:00",
+      "computed_at": "2026-11-29T10:03:57.812616+00:00",
       "is_stale": false
     },
     {
       "id": "fw_ca_surcharge_netw",
       "market": "CA",
-      "network": "Both",
+      "network": "Visa",
       "category": "surcharge",
       "status": "monitoring",
       "urgency": "medium",
@@ -154,7 +154,7 @@
         "seed_ca_001",
         "seed_ca_002"
       ],
-      "computed_at": "2026-11-28T23:30:20.343343+00:00",
+      "computed_at": "2026-11-29T10:03:57.812673+00:00",
       "is_stale": false
     },
     {
@@ -176,7 +176,7 @@
         "chg_ca_govt_ic_1784263805",
         "chg_ca_govt_ic_1791912473"
       ],
-      "computed_at": "2026-11-28T23:30:20.343356+00:00",
+      "computed_at": "2026-11-29T10:03:57.812683+00:00",
       "is_stale": false
     },
     {
@@ -197,7 +197,7 @@
       "evidence_ids": [
         "seed_sg_001"
       ],
-      "computed_at": "2026-11-28T23:30:20.343392+00:00",
+      "computed_at": "2026-11-29T10:03:57.812692+00:00",
       "is_stale": true
     },
     {
@@ -219,7 +219,7 @@
         "chg_jp_fsa_1795689603",
         "chg_jp_fsa_1795776108"
       ],
-      "computed_at": "2026-11-28T23:30:20.343435+00:00",
+      "computed_at": "2026-11-29T10:03:57.812720+00:00",
       "is_stale": false
     }
   ]
