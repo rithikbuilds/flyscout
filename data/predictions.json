@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "computed_at": "2026-12-03T12:24:53.358290+00:00",
+    "computed_at": "2026-12-04T09:33:54.811312+00:00",
     "method": "Flywire-specific rule-based engine — corridor/impact/action from FLYWIRE_INTEL templates, urgency/confidence/ETA derived from change log trigger types and effective dates",
     "count": 10
   },
@@ -23,7 +23,7 @@
       "evidence_ids": [
         "seed_us_004"
       ],
-      "computed_at": "2026-12-03T12:24:53.358111+00:00",
+      "computed_at": "2026-12-04T09:33:54.811168+00:00",
       "is_stale": false
     },
     {
@@ -45,7 +45,7 @@
         "chg_clearly_global_1787021112",
         "chg_uk_psr_scheme_1796197484"
       ],
-      "computed_at": "2026-12-03T12:24:53.358146+00:00",
+      "computed_at": "2026-12-04T09:33:54.811197+00:00",
       "is_stale": false
     },
     {
@@ -67,7 +67,7 @@
         "chg_au_rba_1793956029",
         "chg_au_rba_1795082641"
       ],
-      "computed_at": "2026-12-03T12:24:53.358192+00:00",
+      "computed_at": "2026-12-04T09:33:54.811234+00:00",
       "is_stale": false
     },
     {
@@ -88,7 +88,7 @@
       "evidence_ids": [
         "seed_known_au_debit_cnp"
       ],
-      "computed_at": "2026-12-03T12:24:53.358282+00:00",
+      "computed_at": "2026-12-04T09:33:54.811304+00:00",
       "is_stale": false
     },
     {
@@ -104,13 +104,13 @@
       "corridor": "US domestic payments — education, healthcare, travel (Visa/MC CNP)",
       "impact": "US has the highest CNP credit interchange globally (2.30–2.40% Visa Signature/Infinite). Reg II debit cap vacated by court (Aug 2025, stayed pending 8th Circuit appeal) — if upheld, US debit costs could rise 2–4x from current 21¢+5bps. Antitrust settlement caps qualifying consumer credit at 125bps from Mar 2025.",
       "action": "1. Identify what percentage of US volume is domestic debit — model 2x/4x cost scenarios.\n2. Verify whether Flywire's US institutional clients qualify for the 125bps antitrust cap.\n3. Monitor Eighth Circuit case docket — ruling timing determines urgency of debit cost action.\n4. Ensure US acquirer contracts allow interchange pass-through adjustment.",
-      "evidence": "Mastercard Interchange Fees 2026 — Chargebacks911 (2026-12-02) → Mastercard Interchange Fees 2026 — Chargebacks911 (2026-12-03)",
+      "evidence": "Mastercard Interchange Fees 2026 — Chargebacks911 (2026-12-03) → Mastercard Interchange Fees 2026 — Chargebacks911 (2026-12-04)",
       "evidence_url": "https://chargebacks911.com/mastercard-interchange-fees/",
       "evidence_ids": [
-        "chg_cb911_mc_1796197488",
-        "chg_cb911_mc_1796300686"
+        "chg_cb911_mc_1796300686",
+        "chg_cb911_mc_1796376827"
       ],
-      "computed_at": "2026-12-03T12:24:53.358086+00:00",
+      "computed_at": "2026-12-04T09:33:54.811149+00:00",
       "is_stale": false
     },
     {
@@ -132,7 +132,7 @@
         "chg_eu_eba_1789048483",
         "chg_eu_eba_1789134891"
       ],
-      "computed_at": "2026-12-03T12:24:53.358166+00:00",
+      "computed_at": "2026-12-04T09:33:54.811214+00:00",
       "is_stale": false
     },
     {
@@ -154,7 +154,7 @@
         "seed_ca_001",
         "seed_ca_002"
       ],
-      "computed_at": "2026-12-03T12:24:53.358204+00:00",
+      "computed_at": "2026-12-04T09:33:54.811244+00:00",
       "is_stale": false
     },
     {
@@ -176,7 +176,7 @@
         "chg_ca_govt_ic_1784263805",
         "chg_ca_govt_ic_1791912473"
       ],
-      "computed_at": "2026-12-03T12:24:53.358217+00:00",
+      "computed_at": "2026-12-04T09:33:54.811255+00:00",
       "is_stale": false
     },
     {
@@ -197,7 +197,7 @@
       "evidence_ids": [
         "seed_sg_001"
       ],
-      "computed_at": "2026-12-03T12:24:53.358229+00:00",
+      "computed_at": "2026-12-04T09:33:54.811264+00:00",
       "is_stale": true
     },
     {
@@ -213,13 +213,13 @@
       "corridor": "JP domestic CNP — education payments",
       "impact": "Japan debit restructured Nov 2024: contactless NFC 0.90%, new QR tier 0.75%. JFTC/METI interchange disclosure requirement in force since Sep 2022. Cashless ratio reached 42.8% in 2024 (exceeded 40% target).",
       "action": "1. Update JP pricing models to reflect Nov 2024 debit restructuring.\n2. Monitor METI cashless policy for any further rate mandates.\n3. Low urgency — no further Visa/MC JP rule changes confirmed since Jan 2024.",
-      "evidence": "Japan FSA — Recent Releases (incl. Payment Services) (2026-11-27) → Japan FSA — Recent Releases (incl. Payment Services) (2026-11-30)",
+      "evidence": "Japan FSA — Recent Releases (incl. Payment Services) (2026-11-30) → Japan FSA — Recent Releases (incl. Payment Services) (2026-12-04)",
       "evidence_url": "https://www.fsa.go.jp/en/recent.html",
       "evidence_ids": [
-        "chg_jp_fsa_1795776108",
-        "chg_jp_fsa_1796037677"
+        "chg_jp_fsa_1796037677",
+        "chg_jp_fsa_1796376834"
       ],
-      "computed_at": "2026-12-03T12:24:53.358268+00:00",
+      "computed_at": "2026-12-04T09:33:54.811293+00:00",
       "is_stale": false
     }
   ]
