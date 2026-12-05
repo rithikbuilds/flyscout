@@ -223,6 +223,9 @@ a:hover{text-decoration:underline}
     <div class="page-title">Card Network Rule Tracker</div>
     <div class="page-sub">Interchange &amp; surcharge rule changes across US, UK, EU, Australia, Singapore, Canada, Japan — Visa, Mastercard &amp; American Express</div>
 
+    <div id="mon-banner"></div>
+    <div id="act-summary"></div>
+
     <div class="stats">
       <div class="stat-card"><div class="stat-val" id="st-total">—</div><div class="stat-label">Rule changes tracked</div><div class="stat-sub" id="st-total-sub">Since Jan 2024</div></div>
       <div class="stat-card"><div class="stat-val" id="st-month">—</div><div class="stat-label">Taking effect in next 90 days</div><div class="stat-sub" id="st-month-sub">—</div></div>
@@ -263,6 +266,7 @@ a:hover{text-decoration:underline}
   <div class="view" id="view-ratelines">
     <div class="page-title">Rate Lines</div>
     <div class="page-sub">Individual interchange and scheme-fee lines, old vs new, with change in basis points</div>
+    <div id="exposure"></div>
     <div class="fbar" id="rl-filters"></div>
     <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px"><span id="rl-count"></span> <button class="s-btn" style="padding:3px 10px;font-size:11px;margin-left:8px" onclick="exportRL()">Download CSV</button></div>
     <div id="rl-list"></div>
@@ -462,6 +466,7 @@ async function loadStripeData(){
   applyStripe(u,l);
   UPLOADS=(await idbGet('uploads'))||[];
   VERIFS=(await idbGet('verifs'))||{};
+  ACTIONS=(await idbGet('actions'))||{};VOLS=(await idbGet('volumes'))||{};
   COSTS=(await idbGet('costs'))||[];
   if(!UPLOADS.length){try{const t=localStorage.getItem('fs_uploads');UPLOADS=t?JSON.parse(t):[];}catch(e){UPLOADS=[];}}
 }
@@ -597,7 +602,18 @@ function showView(name, el) {
 }
 
 // ── DASHBOARD ─────────────────────────────────────────────────────
+function renderActionSummary(){
+  const el=document.getElementById('act-summary');if(!el)return;
+  const log=realLog();
+  const untri=log.filter(isUntriaged).length;
+  const need=log.filter(c=>ACTIONS[c.id]&&ACTIONS[c.id].status==='action').length;
+  const asses=log.filter(c=>ACTIONS[c.id]&&ACTIONS[c.id].status==='assessing').length;
+  const done=log.filter(c=>ACTIONS[c.id]&&['done','na'].includes(ACTIONS[c.id].status)).length;
+  const t=(n,l,v,col)=>`<div onclick="showView('changelog');setView('${v}')" style="cursor:pointer;flex:1;min-width:140px;padding:10px 14px;border:1px solid var(--border);border-radius:10px;background:#fff"><div style="font-size:22px;font-weight:800;color:${n?col:'#94A3B8'}">${n}</div><div style="font-size:11.5px;color:var(--text-muted)">${l}</div></div>`;
+  el.innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">${t(untri,'High/Medium changes nobody has triaged','untriaged','#B91C1C')}${t(need,'Action required','openact','#B45309')}${t(asses,'Being assessed','openact','#475569')}${t(done,'Closed (done / not applicable)','all','#15803D')}</div>`;
+}
 function renderDashboard() {
+  renderActionSummary();
   const total = realLog().length;
   document.getElementById('st-total').textContent = total;
   const pg=allLog().length-total;document.getElementById('st-total-sub').textContent=pg?`plus ${pg} page changes to review`:'Since Jan 2024';
@@ -710,7 +726,15 @@ function priorityOf(c){
 function priBadge(c){const p=priorityOf(c);return `<span class="pri pri-${p.level}"><i></i>${p.level}</span>`;}
 
 // ── VERIFICATION (kept in this browser) ──────────────────────────
-let VERIFS={};
+let VERIFS={};let ACTIONS={};let VOLS={};
+const ACT_ST=[['open','Not started'],['assessing','Assessing'],['action','Action required'],['done','Done'],['na','Not applicable']];
+const actLabel=s=>(ACT_ST.find(x=>x[0]===s)||[0,'Untriaged'])[1];
+function isUntriaged(c){return !ACTIONS[c.id]&&['High','Medium'].includes(priorityOf(c).level)&&!isPage(c)&&!(c.effective_date&&c.effective_date<new Date(Date.now()-90*864e5).toISOString().slice(0,10));}
+async function saveAction(id){
+  const st=document.getElementById('act-st').value,ow=document.getElementById('act-ow').value.trim(),nt=document.getElementById('act-nt').value.trim();
+  if(st==='open'&&!ow&&!nt)delete ACTIONS[id];else ACTIONS[id]={status:st,owner:ow,note:nt,at:new Date().toISOString().slice(0,10)};
+  await idbSet('actions',ACTIONS);renderAll();openEntry(id);
+}
 function stampVerifs(){allLog().forEach(c=>{const v=VERIFS[c.id];c.verified_by=v?v.by:undefined;c.verified_at=v?v.at:undefined;if(v)c.reviewed=true;else if(c.reviewed===true&&c.auto_detected!==false)c.reviewed=false;});}
 async function toggleVerify(id){
   if(VERIFS[id]){delete VERIFS[id];}
@@ -743,7 +767,7 @@ function corroboration(c){
 function srcCount(c){return 1+corroboration(c).length;}
 
 // ── SAVED VIEWS + FILTERS ────────────────────────────────────────
-const VIEWS=[['all','All'],['high','High priority'],['upcoming','Upcoming 90 days'],['cross','Cross-border'],['edu','Education, healthcare, travel'],['unverified','Needs review'],['pages','Page changes to review']];
+const VIEWS=[['all','All'],['high','High priority'],['upcoming','Upcoming 90 days'],['cross','Cross-border'],['edu','Education, healthcare, travel'],['untriaged','Untriaged (High/Medium)'],['openact','Open actions'],['unverified','Needs review'],['pages','Page changes to review']];
 function setView(v){activeFilter='all';Object.assign(CLF,{fee:'all',network:'all',card:'all',vert:'all',src:'all',q:'',pri:v==='high'?'High':'all',view:v==='high'?'all':v,limit:150});
   const f2=document.getElementById('cl-filters2');if(f2)f2.dataset.built='';renderChangeLog();}
 function goMatrix(mk,vert){activeFilter=mk;Object.assign(CLF,{fee:'all',network:'all',card:'all',vert:vert,src:'all',q:'',pri:'all',view:'all',limit:150,sort:'priority'});
@@ -789,6 +813,8 @@ function clMatches(c){
   if(CLF.view==='upcoming' && !(c.effective_date&&c.effective_date>=today&&c.effective_date<=in90)) return false;
   if(CLF.view==='cross' && !(c.fee_type==='cross_border'||priorityOf(c).why.some(w=>w.startsWith('cross-border')))) return false;
   if(CLF.view==='edu' && !vertsOf(c).some(x=>['education','healthcare','travel'].includes(x))) return false;
+  if(CLF.view==='untriaged' && !isUntriaged(c)) return false;
+  if(CLF.view==='openact' && !(ACTIONS[c.id]&&['assessing','action'].includes(ACTIONS[c.id].status))) return false;
   if(CLF.view==='unverified' && c.reviewed===true) return false;
   if(CLF.view==='pages') return isPage(c);
   if(isPage(c)) return false;
@@ -821,7 +847,7 @@ function renderChangeLog(){
       <td class="hide-m" style="white-space:nowrap">${fmtDate(d)}<div class="cl-sub">${kind}</div></td>
       <td class="hide-m" style="white-space:nowrap">${c.effective_date?fmtDate(c.effective_date):'—'}${up?'<div class="cl-sub" style="color:#B45309">upcoming</div>':''}</td>
       <td class="hide-m" style="text-align:center">${srcCount(c)>1?'<span title="Another source reports the same figure" style="color:#15803D;font-weight:700">'+srcCount(c)+'</span>':'<span style="color:var(--text-faint)">1</span>'}</td>
-      <td>${c.reviewed===true?'<span style="color:#15803D;font-weight:700">✓ verified</span>':isPage(c)?'<span style="color:var(--text-faint)">check source</span>':'<span style="color:#B45309">unverified</span>'}</td></tr>`;}).join('')
+      <td>${ACTIONS[c.id]?`<div style="font-size:10.5px;font-weight:700;color:${ACTIONS[c.id].status==='action'?'#B91C1C':ACTIONS[c.id].status==='done'?'#15803D':'#475569'}">${esc(actLabel(ACTIONS[c.id].status))}${ACTIONS[c.id].owner?' · '+esc(ACTIONS[c.id].owner):''}</div>`:isUntriaged(c)?'<div style="font-size:10.5px;font-weight:700;color:#B45309">untriaged</div>':''}${c.reviewed===true?'<span style="color:#15803D;font-weight:700">✓ verified</span>':isPage(c)?'<span style="color:var(--text-faint)">check source</span>':'<span style="color:#B45309">unverified</span>'}</td></tr>`;}).join('')
   }</tbody></table></div>${items.length>shown.length?`<button class="s-btn" style="margin-top:10px" onclick="CLF.limit+=150;renderChangeLog()">Show more (${items.length-shown.length} left)</button>`:''}`;
 }
 function openEntry(id){
@@ -842,6 +868,10 @@ function openEntry(id){
       ${co.length?`<span style="color:#15803D;font-weight:700">Same figure also reported by ${co.length} other source${co.length>1?'s':''}:</span> ${co.map(esc).join('; ')}`:'<span style="color:#B45309">Single source — not yet corroborated.</span>'}</div>
     ${rel.length?`<div class="p-sec">History of this rule</div><div class="tl">${[...rel,c].sort((a,b)=>entryDate(a).localeCompare(entryDate(b))).map(r=>`<div class="tl-item" ${r===c?'style="font-weight:700"':`onclick="openEntry('${esc(r.id)}')"`}>${fmtDate(entryDate(r))} <span style="color:var(--text-faint)">${entryDateKind(r)}</span><br>${esc((r.title||'').slice(0,120))}</div>`).join('')}</div>`:''}
     ${ia?`<div class="p-sec">Impact analysis</div><div style="font-size:12px;line-height:1.6"><strong>What changed:</strong> ${esc(ia.what_changed)}<br><strong>Acquirer impact:</strong> ${esc(ia.acquirer_impact)}<br><strong>Cross-border:</strong> ${esc(ia.cross_border_impact)}</div>`:''}
+    <div class="p-sec">Action &amp; ownership</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px"><select class="fsel" id="act-st">${ACT_ST.map(x=>`<option value="${x[0]}" ${((ACTIONS[c.id]||{}).status||'open')===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select><input class="fsearch" id="act-ow" placeholder="Owner (name / team)" value="${esc((ACTIONS[c.id]||{}).owner||'')}"/></div>
+    <textarea class="fsearch" id="act-nt" rows="3" style="width:100%;box-sizing:border-box" placeholder="What we are doing about it (pricing, merchant comms, finance forecast...)">${esc((ACTIONS[c.id]||{}).note||'')}</textarea>
+    <button class="s-btn" style="margin-top:6px" onclick="saveAction('${esc(c.id)}')">Save</button> <span style="font-size:10.5px;color:var(--text-faint)">saved in this browser · included in the CSV download</span>
     <div class="p-sec">Verification</div>
     <div style="font-size:12.5px;margin-bottom:8px">${c.reviewed===true?`<span style="color:#15803D;font-weight:700">✓ Verified${c.verified_by?' by '+esc(c.verified_by)+' on '+esc(c.verified_at):''}</span>`:'<span style="color:#B45309">Unverified — check the figures against the source before relying on them.</span>'}</div>
     ${c.auto_detected===false&&!VERIFS[c.id]?'':`<button class="s-btn" onclick="toggleVerify('${esc(c.id)}')">${VERIFS[c.id]?'Remove verification':'Mark as verified'}</button> <span style="font-size:10.5px;color:var(--text-faint)">saved in this browser</span>`}`;
@@ -927,7 +957,7 @@ function downloadCSV(name,rows,cols){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+out],{type:'text/csv'}));a.download=name+'-'+new Date().toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
 function exportCL(){
-  const rows=allLog().filter(clMatches).map(c=>({date:entryDate(c),date_kind:entryDateKind(c),market:c.market,network:c.network,fee_type:feeLabel(c),card_type:cardOf(c),verticals:vertsOf(c),cnp:c.cnp,title:c.title,summary:c.summary,effective_date:c.effective_date||'',source:c.source_name,url:c.source_url,verified:c.reviewed===true?'yes':'no'}));
+  const rows=allLog().filter(clMatches).map(c=>({date:entryDate(c),date_kind:entryDateKind(c),market:c.market,network:c.network,fee_type:feeLabel(c),card_type:cardOf(c),verticals:vertsOf(c),cnp:c.cnp,title:c.title,summary:c.summary,action_status:actLabel((ACTIONS[c.id]||{}).status),action_owner:(ACTIONS[c.id]||{}).owner||'',action_note:(ACTIONS[c.id]||{}).note||'',effective_date:c.effective_date||'',source:c.source_name,url:c.source_url,verified:c.reviewed===true?'yes':'no'}));
   downloadCSV('flyscout-change-log',rows,Object.keys(rows[0]||{date:1}));
 }
 function exportRL(){
@@ -969,6 +999,10 @@ async function renderSourceHealth(){
     const r=await fetch('data/snapshots.json');const j=await r.json();
     const ids=Object.keys(j);
     if(!ids.length){el.textContent='No checks recorded yet.';return;}
+    const mb=document.getElementById('mon-banner');
+    if(mb){const now=Date.now();const stale=ids.filter(id=>{const t=Date.parse((j[id]||{}).checked_at||'');return !t||now-t>36*36e5;});const fail=ids.filter(id=>((j[id]||{}).consecutive_failures||0)>=2);
+      const bad=[...new Set([...stale,...fail])];
+      mb.innerHTML=bad.length?`<div style="background:#FEF2F2;border:1px solid #FCA5A5;color:#991B1B;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:12.5px;line-height:1.6"><strong>Monitoring gap: ${bad.length} of ${ids.length} sources not checked successfully.</strong> Changes at these sources may be missed until they recover: ${bad.map(esc).join(', ')}. Check the Actions tab in GitHub, or review these sources by hand.</div>`:`<div style="font-size:11.5px;color:#15803D;margin-bottom:10px">✓ All ${ids.length} monitored sources checked successfully in the last 36 hours.</div>`;}
     el.innerHTML=ids.sort().map(id=>{const v=j[id]||{};const f=v.consecutive_failures||0;
       return `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border-soft)"><span style="font-family:var(--fm)">${esc(id)}</span><span>${v.checked_at?'checked '+timeAgo(v.checked_at):'never checked'} · ${f?`<strong style="color:#B91C1C">${f} failures in a row</strong>`:'<span style="color:#15803D">OK</span>'}</span></div>`;}).join('');
   }catch(e){el.textContent='Could not read source health.';}
@@ -991,7 +1025,7 @@ function renderUpcoming(){
 const RLF = {market:'all', network:'all', fee:'all', change:'changed', q:'', limit:300};
 function rlDelta(r){
   const d = r.delta_bps;
-  if (d==null || isNaN(d)) return '—';
+  if (d==null || isNaN(d)) return (!r.removed&&(!r.old_raw||/varies|n\/a/i.test(r.old_raw)))?'<span class="badge b-upcoming">new line</span>':'—';
   const v = Math.round(d*100)/100;
   return `<span class="${v>0?'rl-up':v<0?'rl-down':''}">${v>0?'+':''}${v} bps</span>`;
 }
@@ -1008,7 +1042,34 @@ function filteredRateLines(){
     return true;
   });
 }
+const EXP_MK=['US','UK','EU','AU','SG','CA','JP'];
+async function saveVols(){
+  const sE=document.getElementById('vol-share');const o={share:sE&&sE.value!==''?parseFloat(sE.value):20};
+  EXP_MK.forEach(m=>{const e=document.getElementById('vol-'+m);o[m]=e?(parseFloat(e.value)||0):(VOLS[m]||0);});
+  VOLS=o;await idbSet('volumes',VOLS);renderExposure();
+}
+function renderExposure(){
+  const el=document.getElementById('exposure');if(!el)return;
+  const today=new Date().toISOString().slice(0,10);
+  const lines=RATELINES.filter(r=>!r.removed&&!r.unchanged&&r.delta_bps!=null&&!isNaN(r.delta_bps)&&(!r.effective_date||r.effective_date>=today));
+  if(!lines.length){el.innerHTML='';return;}
+  const sh=VOLS.share!=null?VOLS.share:20;
+  const st={};EXP_MK.forEach(m=>{const L=lines.filter(r=>(r.markets_affected||r.markets||[]).includes(m));const up=L.filter(r=>r.delta_bps>0),dn=L.filter(r=>r.delta_bps<0);
+    const mean=a=>a.length?a.reduce((x,r)=>x+r.delta_bps,0)/a.length:0;
+    st[m]={n:L.length,up:up.length,dn:dn.length,net:mean(L),inc:mean(up)};});
+  const usd=v=>Math.abs(v)>=1e6?'$'+(v/1e6).toFixed(2)+'m':'$'+Math.round(v/1e3)+'k';
+  let tn=0,ti=0;
+  const rows=EXP_MK.filter(m=>st[m].n).map(m=>{const vol=(VOLS[m]||0)*1e6*sh/100;const a=vol*st[m].net/1e4,b=vol*st[m].inc/1e4;tn+=a;ti+=b;
+    return `<tr><td><strong>${m}</strong></td><td>${st[m].n} <span style="color:var(--text-faint)">(${st[m].up}↑ ${st[m].dn}↓)</span></td><td>${st[m].net>0?'+':''}${st[m].net.toFixed(1)} bps</td><td>${st[m].inc?'+'+st[m].inc.toFixed(1)+' bps':'—'}</td>
+    <td><input class="fsearch" style="width:90px" id="vol-${m}" type="number" min="0" placeholder="USD m" value="${VOLS[m]||''}" onchange="saveVols()"/></td><td>${vol?usd(a):'—'}</td><td>${vol?usd(b):'—'}</td></tr>`;}).join('');
+  el.innerHTML=`<div class="card" style="margin-bottom:14px"><div style="font-weight:700;font-size:14px;margin-bottom:2px">Cost exposure estimate</div>
+  <div style="font-size:12px;color:var(--text-muted);line-height:1.6;margin-bottom:8px">Enter Flywire's yearly card volume per market. We apply the average basis-point move of the upcoming Stripe-reported rate lines to the share of volume you think sits on those lines. <strong>This is a sizing tool, not a forecast</strong>: the real impact depends on your actual card mix, and lines with caps or fixed fees are not priced. Numbers stay in your browser.</div>
+  <div style="font-size:12px;margin-bottom:8px">Share of volume on affected lines: <input class="fsearch" style="width:70px" id="vol-share" type="number" min="0" max="100" value="${sh}" onchange="saveVols()"/> %</div>
+  <div style="overflow-x:auto"><table class="rl-table"><thead><tr><th>Market</th><th>Upcoming changed lines</th><th>Average move (net)</th><th>Average increase</th><th>Annual volume (USD m)</th><th>Est. yearly impact (net)</th><th>If only increases apply</th></tr></thead><tbody>${rows}
+  <tr style="font-weight:800"><td colspan="5">Total</td><td>${tn?usd(tn):'—'}</td><td>${ti?usd(ti):'—'}</td></tr></tbody></table></div></div>`;
+}
 function renderRateLines(){
+  renderExposure();
   const f=document.getElementById('rl-filters'), el=document.getElementById('rl-list'), cnt=document.getElementById('rl-count');
   if(!f) return;
   if(!RATELINES.length){
