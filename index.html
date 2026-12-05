@@ -73,6 +73,32 @@ a:hover{text-decoration:underline}
 .b-pending{background:var(--blue-bg);color:var(--blue)}
 .b-seed{background:#F1F5F9;color:var(--text-faint)}
 
+/* PRIORITY + TABLE + PANEL */
+.pri{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700}
+.pri i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.pri-High i{background:#DC2626}.pri-Medium i{background:#F59E0B}.pri-Low i{background:#94A3B8}
+.pri-High{color:#B91C1C}.pri-Medium{color:#B45309}.pri-Low{color:#64748B}
+.cl-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--border);border-radius:10px;overflow:hidden;font-size:12px}
+.cl-table th{text-align:left;padding:9px 10px;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-faint);background:var(--bg-soft);border-bottom:1px solid var(--border);white-space:nowrap}
+.cl-table td{padding:9px 10px;border-bottom:1px solid var(--border-soft);vertical-align:middle}
+.cl-table tbody tr{cursor:pointer}.cl-table tbody tr:hover{background:#F8FAFC}
+.cl-head{max-width:460px;line-height:1.4}
+.cl-sub{font-size:10.5px;color:var(--text-faint);margin-top:2px}
+.views{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.vchip{padding:5px 12px;border-radius:7px;border:1px solid var(--border);background:#fff;cursor:pointer;font-size:11.5px;font-weight:600;color:var(--text-muted)}
+.vchip.on{background:var(--teal-light);border-color:var(--teal);color:var(--teal-dark)}
+#cl-panel-bg{display:none;position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:50}
+#cl-panel{position:fixed;top:0;right:0;bottom:0;width:min(520px,100vw);background:#fff;z-index:51;box-shadow:-8px 0 30px rgba(0,0,0,.18);overflow-y:auto;padding:22px 24px;transform:translateX(105%);transition:transform .18s}
+#cl-panel.open{transform:none}
+.p-sec{margin:16px 0 6px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--text-faint)}
+.p-kv{display:grid;grid-template-columns:110px 1fr;gap:6px 10px;font-size:12.5px}
+.tl{border-left:2px solid var(--border);margin-left:6px;padding-left:12px}
+.tl-item{position:relative;padding:4px 0 8px;font-size:12px;cursor:pointer}
+.tl-item:before{content:'';position:absolute;left:-18px;top:9px;width:8px;height:8px;border-radius:50%;background:var(--teal)}
+.mx{border-collapse:collapse;font-size:12px;width:100%}.mx th{font-size:10px;text-transform:uppercase;color:var(--text-faint);padding:6px}
+.mx td{text-align:center;padding:8px;border:1px solid var(--border-soft);cursor:pointer}
+.attn{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border-soft);font-size:12px;cursor:pointer}
+@media(max-width:800px){.cl-table .hide-m{display:none}}
 /* FILTER BAR */
 .fbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
 .fchip{padding:5px 12px;border-radius:20px;border:1px solid var(--border);background:#fff;cursor:pointer;font-size:11px;font-weight:600;color:var(--text-muted);transition:.15s}
@@ -182,7 +208,7 @@ a:hover{text-decoration:underline}
     <div class="nav-item" onclick="showView('trends',this)">Trends</div>
     <div class="nav-item" onclick="showView('predictions',this)">Predictions</div>
     <div class="nav-item" onclick="showView('chat',this)">Ask FlyScout</div>
-    <div class="nav-item" onclick="showView('glossary',this)">Glossary</div>
+    <div class="nav-item" onclick="showView('glossary',this)">Guide</div>
     <div class="nav-item" onclick="showView('settings',this)">Settings</div>
   </nav>
   <div class="topbar-right">
@@ -204,8 +230,11 @@ a:hover{text-decoration:underline}
       <div class="stat-card"><div class="stat-val" id="st-predictions">—</div><div class="stat-label">Flywire corridors needing action</div><div class="stat-sub">Critical + high urgency</div></div>
     </div>
 
+    <div class="bd-card" style="margin-bottom:14px"><div class="bd-title">🔥 Needs attention <span style="font-weight:500;color:var(--text-faint);font-size:11px">— highest priority for Flywire</span></div><div id="attention"></div></div>
     <div class="bd-card" style="margin-bottom:14px"><div class="bd-title">📰 This week <button class="s-btn" style="float:right;padding:4px 10px;font-size:11px" onclick="copyDigest()">Copy summary</button></div><div id="digest"></div></div>
     <div class="bd-card" style="margin-bottom:14px"><div class="bd-title">🗓 Coming up — effective in the next 12 months</div><div id="upcoming"></div></div>
+
+    <div class="bd-card" style="margin-bottom:14px"><div class="bd-title">🎯 Exposure by market and vertical <span style="font-weight:500;color:var(--text-faint);font-size:11px">— High and Medium priority changes. Click a cell to open them.</span></div><div id="matrix"></div></div>
 
     <div class="bd-grid">
       <div class="bd-card"><div class="bd-title">📍 By Market</div><div id="bd-market"></div></div>
@@ -219,11 +248,15 @@ a:hover{text-decoration:underline}
   <div class="view" id="view-changelog">
     <div class="page-title">Change Log</div>
     <div class="page-sub">Every detected rule change, since Jan 2024 — newest first</div>
-    <div class="fbar" id="cl-filters"></div>
-    <div class="fbar" id="cl-filters2"></div>
+    <div class="views" id="cl-views"></div>
+    <div class="fbar" id="cl-filters" style="margin-bottom:10px"></div>
+    <div class="fbar" id="cl-filters2" style="margin-bottom:10px"></div>
+    <div id="cl-more" class="fbar" style="display:none;margin-bottom:10px"></div>
     <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px"><span id="cl-count"></span> <button class="s-btn" style="padding:3px 10px;font-size:11px;margin-left:8px" onclick="exportCL()">Download CSV</button></div>
     <div id="cl-list"></div>
   </div>
+  <div id="cl-panel-bg" onclick="closePanel()"></div>
+  <div id="cl-panel"></div>
 
   <!-- RATE LINES (Stripe network cost lines: old vs new) -->
   <div class="view" id="view-ratelines">
@@ -318,8 +351,16 @@ a:hover{text-decoration:underline}
 
   <!-- GLOSSARY -->
   <div class="view" id="view-glossary">
-    <div class="page-title">Glossary</div>
-    <div class="page-sub">Plain-English definitions of the terms used in FlyScout</div>
+    <div class="page-title">Guide</div>
+    <div class="page-sub">How FlyScout works, and plain-English definitions</div>
+    <div class="chg-card"><div class="chg-title">How FlyScout works</div><div class="chg-summary">
+      <strong>1. Collect.</strong> Three times a day a GitHub job reads public pages from regulators, Visa, Mastercard, Amex and payment-industry sources, and spots changes. Stripe, Fiserv and other restricted data is loaded by hand in Settings and stays in your browser.<br>
+      <strong>2. Classify.</strong> Each change gets a market, network, fee type (interchange, scheme fee and so on), card type, vertical and dates.<br>
+      <strong>3. Prioritise.</strong> A rule-based score marks each change High, Medium or Low for Flywire. It rewards card-not-present, cross-border, education/healthcare/travel, bigger rate moves and changes taking effect soon.<br>
+      <strong>4. Verify.</strong> Entries start as unverified. Anyone can open an entry, check it against the source and press Verify. Verification is saved in this browser only.<br>
+      <strong>5. Act.</strong> The Dashboard lists what needs attention, what is coming up and where exposure is concentrated. Alerts go to Slack.
+    </div></div>
+    <div class="page-title" style="font-size:16px;margin-top:20px">Glossary</div>
     <input class="fsearch" id="gl-q" placeholder="Search terms" style="margin-bottom:14px"/>
     <div id="gl-list"></div>
   </div>
@@ -406,6 +447,7 @@ async function loadStripeData(){
   }catch(e){}
   applyStripe(u,l);
   UPLOADS=(await idbGet('uploads'))||[];
+  VERIFS=(await idbGet('verifs'))||{};
   if(!UPLOADS.length){try{const t=localStorage.getItem('fs_uploads');UPLOADS=t?JSON.parse(t):[];}catch(e){UPLOADS=[];}}
 }
 function applyStripe(u,l){
@@ -533,6 +575,7 @@ function showView(name, el) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('view-' + name).classList.add('active');
+  if (!el) el = [...document.querySelectorAll('.nav-item')].find(n => (n.getAttribute('onclick')||'').includes("'"+name+"'"));
   if (el) el.classList.add('active');
   if (name === 'ratelines') renderRateLines();
   if (name === 'trends') setTimeout(renderTrends, 30); // canvas needs to be visible first to size correctly
@@ -619,28 +662,101 @@ function timeAgo(iso) {
 
 // ── CHANGE LOG ────────────────────────────────────────────────────
 let activeFilter = 'all';
-const CLF = {fee:'all', network:'all', card:'all', vert:'all', src:'all', q:''};
+const CLF = {fee:'all', network:'all', card:'all', vert:'all', src:'all', q:'', pri:'all', sort:'priority', view:'all', limit:150};
+// ── PRIORITY SCORE (rule-based, transparent) ─────────────────────
+function pctPair(c){
+  const t=(c.old_value||'')+' | '+(c.new_value||'');
+  const m=t.match(/(\d+(?:\.\d+)?)\s*%[^|]*\|\s*(\d+(?:\.\d+)?)\s*%/);
+  if(m) return [parseFloat(m[1]),parseFloat(m[2])];
+  const x=(c.summary||'').match(/(\d+(?:\.\d+)?)\s*%[^%]{0,50}?(?:to|→|->)\s*(\d+(?:\.\d+)?)\s*%/i);
+  return x?[parseFloat(x[1]),parseFloat(x[2])]:null;
+}
+function priorityOf(c){
+  if(c._pri) return c._pri;
+  const why=[];let sc=0;const txt=((c.title||'')+' '+(c.summary||'')).toLowerCase();
+  if(c.cnp){sc+=3;why.push('card-not-present (+3)');}
+  if(c.fee_type==='cross_border'||/cross-border|cross border|interregional|international card|non-au card|non-eu/.test(txt)){sc+=2;why.push('cross-border (+2)');}
+  const v=vertsOf(c).filter(x=>['education','healthcare','travel'].includes(x));
+  if(v.length){sc+=2;why.push(v.join('/')+' vertical (+2)');}
+  const pp=pctPair(c);
+  if(pp){const bps=Math.abs(pp[1]-pp[0])*100;if(bps>=10){sc+=2;why.push('large rate move ≥10 bps (+2)');}else if(bps>=2){sc+=1;why.push('rate move ≥2 bps (+1)');}}
+  const k=feeOf(c);if(k==='interchange'||k==='scheme'){sc+=1;why.push(feeLabel(c).toLowerCase()+' cost (+1)');}
+  if(c.effective_date){
+    const days=Math.round((new Date(c.effective_date+'T00:00:00Z')-Date.now())/864e5);
+    if(days>=0&&days<=90){sc+=3;why.push('takes effect within 90 days (+3)');}
+    else if(days>90&&days<=365){sc+=2;why.push('takes effect within a year (+2)');}
+    else if(days<0&&days>=-90){sc+=1;why.push('recently took effect (+1)');}
+  }
+  c._pri={score:sc,level:sc>=6?'High':sc>=4?'Medium':'Low',why};
+  return c._pri;
+}
+function priBadge(c){const p=priorityOf(c);return `<span class="pri pri-${p.level}"><i></i>${p.level}</span>`;}
+
+// ── VERIFICATION (kept in this browser) ──────────────────────────
+let VERIFS={};
+function stampVerifs(){allLog().forEach(c=>{const v=VERIFS[c.id];c.verified_by=v?v.by:undefined;c.verified_at=v?v.at:undefined;if(v)c.reviewed=true;else if(c.reviewed===true&&c.auto_detected!==false)c.reviewed=false;});}
+async function toggleVerify(id){
+  if(VERIFS[id]){delete VERIFS[id];}
+  else{let n='';try{n=localStorage.getItem('fs_name')||'';}catch(e){}
+    n=prompt('Your name or initials (shown as the verifier):',n);if(!n)return;
+    try{localStorage.setItem('fs_name',n);}catch(e){}
+    VERIFS[id]={by:n,at:new Date().toISOString().slice(0,10)};}
+  await idbSet('verifs',VERIFS);renderAll();openEntry(id);
+}
+
+// ── RELATED HISTORY + CORROBORATION ──────────────────────────────
+function words(t){return new Set((t||'').toLowerCase().replace(/[^a-z0-9% .]/g,' ').split(/\s+/).filter(w=>w.length>3));}
+function jac(a,b){let i=0;a.forEach(w=>{if(b.has(w))i++;});return i/(a.size+b.size-i||1);}
+function mkts(c){return new Set([c.market].concat(c.markets_affected||[]));}
+function overlap(a,b){for(const x of a)if(b.has(x))return true;return false;}
+function relatedTo(c){
+  const w=words(c.title),m=mkts(c);
+  return allLog().filter(o=>o!==c&&o.network===c.network&&feeLabel(o)===feeLabel(c)&&overlap(m,mkts(o))&&jac(w,words(o.title))>=0.3)
+    .sort((a,b)=>entryDate(a).localeCompare(entryDate(b))).slice(0,8);
+}
+function numsOf(c){return new Set(((c.title||'')+' '+(c.summary||'')+' '+(c.old_value||'')+' '+(c.new_value||'')).match(/\d+(?:\.\d+)?\s*%/g)||[]);}
+function corroboration(c){
+  const n=numsOf(c),m=mkts(c),w=words(c.title+' '+c.summary);if(!n.size)return [];
+  const out=new Set();
+  allLog().forEach(o=>{if(o===c||o.source_name===c.source_name||!overlap(m,mkts(o)))return;
+    const on=numsOf(o);let shared=false;n.forEach(x=>{if(on.has(x))shared=true;});
+    if(shared&&jac(w,words(o.title+' '+o.summary))>=0.12)out.add(o.source_name);});
+  return [...out];
+}
+function srcCount(c){return 1+corroboration(c).length;}
+
+// ── SAVED VIEWS + FILTERS ────────────────────────────────────────
+const VIEWS=[['all','All'],['high','High priority'],['upcoming','Upcoming 90 days'],['cross','Cross-border'],['edu','Education, healthcare, travel'],['unverified','Needs review']];
+function setView(v){activeFilter='all';Object.assign(CLF,{fee:'all',network:'all',card:'all',vert:'all',src:'all',q:'',pri:v==='high'?'High':'all',view:v==='high'?'all':v,limit:150});
+  const f2=document.getElementById('cl-filters2');if(f2)f2.dataset.built='';renderChangeLog();}
+function goMatrix(mk,vert){activeFilter=mk;Object.assign(CLF,{fee:'all',network:'all',card:'all',vert:vert,src:'all',q:'',pri:'all',view:'all',limit:150,sort:'priority'});
+  const f2=document.getElementById('cl-filters2');if(f2)f2.dataset.built='';showView('changelog');renderChangeLog();}
 function opts(vals){return ['all',...vals].map(v=>`<option value="${esc(v)}">${v==='all'?'All':esc(v)}</option>`).join('');}
-function renderFilters() {
-  const log = allLog();
-  const markets = [...new Set(log.map(c => c.market))].filter(Boolean);
-  document.getElementById('cl-filters').innerHTML = ['all', ...markets].map(m =>
-    `<div class="fchip ${activeFilter===m?'on':''}" data-m="${esc(m)}">${m === 'all' ? 'All markets' : esc(m)}</div>`).join('');
-  document.querySelectorAll('#cl-filters .fchip').forEach(el=>el.onclick=()=>{activeFilter=el.dataset.m;renderChangeLog();});
-  const f2=document.getElementById('cl-filters2');
-  if(!f2.dataset.built || f2.dataset.n!==String(log.length)){
+function renderFilters(){
+  document.getElementById('cl-views').innerHTML=VIEWS.map(v=>`<div class="vchip ${CLF.view===v[0]||(v[0]==='high'&&CLF.pri==='High'&&CLF.view==='all')||(v[0]==='all'&&CLF.view==='all'&&CLF.pri==='all')?'on':''}" onclick="setView('${v[0]}')">${v[1]}</div>`).join('');
+  const log=allLog();
+  const markets=[...new Set(log.map(c=>c.market))].filter(Boolean);
+  document.getElementById('cl-filters').innerHTML=['all',...markets].map(m=>`<div class="fchip ${activeFilter===m?'on':''}" data-m="${esc(m)}">${m==='all'?'All markets':esc(m)}</div>`).join('');
+  document.querySelectorAll('#cl-filters .fchip').forEach(el=>el.onclick=()=>{activeFilter=el.dataset.m;CLF.limit=150;renderChangeLog();});
+  const f2=document.getElementById('cl-filters2'),mo=document.getElementById('cl-more');
+  if(!f2.dataset.built||f2.dataset.n!==String(log.length)){
     const uniq=a=>[...new Set(a)].filter(Boolean).sort();
     f2.innerHTML=`<span class="flab">Fee</span><select class="fsel" id="f-fee">${opts(uniq(log.map(feeLabel)))}</select>
       <span class="flab">Network</span><select class="fsel" id="f-net">${opts(uniq(log.map(c=>c.network)))}</select>
-      <span class="flab">Card</span><select class="fsel" id="f-card">${opts(uniq(log.map(cardOf)))}</select>
+      <span class="flab">Priority</span><select class="fsel" id="f-pri">${opts(['High','Medium','Low'])}</select>
+      <span class="flab">Sort</span><select class="fsel" id="f-sort"><option value="priority">Priority</option><option value="newest">Newest</option><option value="effective">Effective soonest</option></select>
+      <input class="fsearch" id="f-q" placeholder="Search title or summary"/>
+      <button class="s-btn" style="padding:4px 10px;font-size:11px;background:#fff;color:var(--navy)" onclick="var m=document.getElementById('cl-more');m.style.display=m.style.display==='none'?'flex':'none'">More filters ▾</button>`;
+    mo.innerHTML=`<span class="flab">Card</span><select class="fsel" id="f-card">${opts(uniq(log.map(cardOf)))}</select>
       <span class="flab">Vertical</span><select class="fsel" id="f-vert">${opts(uniq(log.flatMap(vertsOf)))}</select>
-      <span class="flab">Source</span><select class="fsel" id="f-src">${opts(['FlyScout tracker','Stripe','Uploaded file'])}</select>
-      <input class="fsearch" id="f-q" placeholder="Search title or summary"/>`;
-    f2.dataset.built='1'; f2.dataset.n=String(log.length);
-    const bind=(id,k)=>{const e=document.getElementById(id);e.value=CLF[k];e.onchange=()=>{CLF[k]=e.value;renderChangeLog();};};
-    bind('f-fee','fee');bind('f-net','network');bind('f-card','card');bind('f-vert','vert');bind('f-src','src');
-    const q=document.getElementById('f-q');q.value=CLF.q;q.oninput=()=>{CLF.q=q.value;renderChangeLog();};
+      <span class="flab">Source</span><select class="fsel" id="f-src">${opts(['FlyScout tracker','Stripe','Uploaded file'])}</select>`;
+    f2.dataset.built='1';f2.dataset.n=String(log.length);
+    const bind=(id,k)=>{const e=document.getElementById(id);e.value=CLF[k];e.onchange=()=>{CLF[k]=e.value;CLF.limit=150;renderChangeLog();};};
+    bind('f-fee','fee');bind('f-net','network');bind('f-pri','pri');bind('f-sort','sort');bind('f-card','card');bind('f-vert','vert');bind('f-src','src');
+    const q=document.getElementById('f-q');q.value=CLF.q;q.oninput=()=>{CLF.q=q.value;CLF.limit=150;renderChangeLog();};
   }
+  ['f-fee','f-net','f-pri','f-sort','f-card','f-vert','f-src'].forEach(id=>{const k={ 'f-fee':'fee','f-net':'network','f-pri':'pri','f-sort':'sort','f-card':'card','f-vert':'vert','f-src':'src'}[id];const e=document.getElementById(id);if(e&&e.value!==CLF[k])e.value=CLF[k];});
+  if(CLF.vert!=='all'||CLF.card!=='all'||CLF.src!=='all')mo.style.display='flex';
 }
 function clMatches(c){
   if(activeFilter!=='all' && !marketMatches(c,activeFilter)) return false;
@@ -649,9 +765,89 @@ function clMatches(c){
   if(CLF.card!=='all' && cardOf(c)!==CLF.card) return false;
   if(CLF.vert!=='all' && !vertsOf(c).includes(CLF.vert)) return false;
   if(CLF.src!=='all' && srcLabel(c)!==CLF.src) return false;
+  if(CLF.pri!=='all' && priorityOf(c).level!==CLF.pri) return false;
   if(CLF.q && !((c.title||'')+' '+(c.summary||'')).toLowerCase().includes(CLF.q.toLowerCase())) return false;
+  const today=new Date().toISOString().slice(0,10),in90=new Date(Date.now()+90*864e5).toISOString().slice(0,10);
+  if(CLF.view==='upcoming' && !(c.effective_date&&c.effective_date>=today&&c.effective_date<=in90)) return false;
+  if(CLF.view==='cross' && !(c.fee_type==='cross_border'||priorityOf(c).why.some(w=>w.startsWith('cross-border')))) return false;
+  if(CLF.view==='edu' && !vertsOf(c).some(x=>['education','healthcare','travel'].includes(x))) return false;
+  if(CLF.view==='unverified' && c.reviewed===true) return false;
   return true;
 }
+
+// ── CHANGE LOG TABLE + DETAIL PANEL ──────────────────────────────
+function renderChangeLog(){
+  renderFilters();
+  const el=document.getElementById('cl-list');
+  let items=allLog().filter(clMatches);
+  const seen=new Set();
+  items=items.filter(c=>{if(isStripe(c))return true;const k=`${c.market}|${c.network}|${c.category}|${c.title}`;if(seen.has(k))return false;seen.add(k);return true;});
+  const dk=c=>useReal(c)?entryDate(c):(c.detected_at||'').slice(0,10);
+  const cmpDate=(a,b)=>dk(b).localeCompare(dk(a));
+  if(CLF.sort==='newest')items.sort(cmpDate);
+  else if(CLF.sort==='effective')items.sort((a,b)=>(a.effective_date||'9999').localeCompare(b.effective_date||'9999'));
+  else items.sort((a,b)=>priorityOf(b).score-priorityOf(a).score||cmpDate(a,b));
+  document.getElementById('cl-count').textContent=`${items.length} of ${allLog().length} entries`;
+  if(!items.length){el.innerHTML='<div class="empty"><div class="empty-icon">📭</div><p>No entries match these filters.</p></div>';return;}
+  const today=new Date().toISOString().slice(0,10);
+  const shown=items.slice(0,CLF.limit);
+  el.innerHTML=`<div style="overflow-x:auto"><table class="cl-table"><thead><tr><th>Priority</th><th>Market</th><th class="hide-m">Network</th><th>Fee</th><th>Change</th><th class="hide-m">Date</th><th class="hide-m">Effective</th><th class="hide-m">Sources</th><th>Status</th></tr></thead><tbody>${
+    shown.map(c=>{
+      const d=dk(c),kind=useReal(c)?entryDateKind(c):'detected';
+      const up=c.effective_date&&c.effective_date>today;
+      return `<tr onclick="openEntry('${esc(c.id)}')"><td>${priBadge(c)}</td><td><span class="badge b-market">${esc(c.market)}</span></td><td class="hide-m">${esc(c.network)}</td><td>${esc(feeLabel(c))}${c.cnp?' <span class="badge b-cnp">CNP</span>':''}</td>
+      <td><div class="cl-head">${esc((c.title||'').slice(0,150))}</div><div class="cl-sub">${[cardOf(c)&&cardOf(c)!=='unspecified'?cardOf(c):'',vertsOf(c).join(', '),srcLabel(c)].filter(Boolean).map(esc).join(' · ')}</div></td>
+      <td class="hide-m" style="white-space:nowrap">${fmtDate(d)}<div class="cl-sub">${kind}</div></td>
+      <td class="hide-m" style="white-space:nowrap">${c.effective_date?fmtDate(c.effective_date):'—'}${up?'<div class="cl-sub" style="color:#B45309">upcoming</div>':''}</td>
+      <td class="hide-m" style="text-align:center">${srcCount(c)>1?'<span title="Another source reports the same figure" style="color:#15803D;font-weight:700">'+srcCount(c)+'</span>':'<span style="color:var(--text-faint)">1</span>'}</td>
+      <td>${c.reviewed===true?'<span style="color:#15803D;font-weight:700">✓ verified</span>':'<span style="color:#B45309">unverified</span>'}</td></tr>`;}).join('')
+  }</tbody></table></div>${items.length>shown.length?`<button class="s-btn" style="margin-top:10px" onclick="CLF.limit+=150;renderChangeLog()">Show more (${items.length-shown.length} left)</button>`:''}`;
+}
+function openEntry(id){
+  const c=allLog().find(x=>x.id===id);if(!c)return;
+  const p=priorityOf(c),co=corroboration(c),rel=relatedTo(c),ia=c.impact_analysis;
+  const kv=(k,v)=>v?`<div style="color:var(--text-faint)">${k}</div><div>${v}</div>`:'';
+  document.getElementById('cl-panel').innerHTML=`
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div>${priBadge(c)} <span style="font-size:11px;color:var(--text-faint)">score ${p.score}</span></div><button class="s-btn" style="padding:3px 10px;background:#fff;color:var(--navy)" onclick="closePanel()">Close ✕</button></div>
+    <div style="font-size:16px;font-weight:700;line-height:1.35;margin:10px 0">${esc(c.title)}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><span class="badge b-market">${esc(c.market)}</span><span class="badge b-both">${esc(c.network)}</span><span class="badge ${feeClass(c)}">${esc(feeLabel(c))}</span>${c.cnp?'<span class="badge b-cnp">CNP</span>':''}${cardOf(c)&&cardOf(c)!=='unspecified'?`<span class="badge b-card">${esc(cardOf(c))}</span>`:''}${vertsOf(c).map(v=>`<span class="badge b-vert">${esc(v)}</span>`).join('')}</div>
+    <div style="font-size:13px;line-height:1.6;color:var(--text)">${esc(c.summary)}</div>
+    <div class="p-sec">Key facts</div><div class="p-kv">
+      ${kv('Effective',c.effective_date?fmtDate(c.effective_date):'')}${kv('Published',c.published_date?fmtDate(c.published_date):'')}${kv('First seen',(c.detected_at||'').slice(0,10)?fmtDate((c.detected_at||'').slice(0,10)):'')}
+      ${kv('Before',esc(c.old_value||''))}${kv('After',esc(c.new_value||''))}${kv('Trigger',esc((c.trigger||'').replace(/_/g,' ')))}</div>
+    <div class="p-sec">Why it matters to Flywire</div><div style="font-size:12.5px;line-height:1.6">${esc(whyMatters(c))}</div>
+    <div class="p-sec">Priority score: ${p.level}</div><div style="font-size:12px;color:var(--text-muted);line-height:1.6">${p.why.length?p.why.map(esc).join('<br>'):'No priority signals found.'}</div>
+    <div class="p-sec">Evidence</div><div style="font-size:12.5px;line-height:1.7">Source: ${esc(c.source_name)}${c.source_url?` — <a href="${esc(c.source_url)}" target="_blank" rel="noopener">open source →</a>`:''}<br>
+      ${co.length?`<span style="color:#15803D;font-weight:700">Same figure also reported by ${co.length} other source${co.length>1?'s':''}:</span> ${co.map(esc).join('; ')}`:'<span style="color:#B45309">Single source — not yet corroborated.</span>'}</div>
+    ${rel.length?`<div class="p-sec">History of this rule</div><div class="tl">${[...rel,c].sort((a,b)=>entryDate(a).localeCompare(entryDate(b))).map(r=>`<div class="tl-item" ${r===c?'style="font-weight:700"':`onclick="openEntry('${esc(r.id)}')"`}>${fmtDate(entryDate(r))} <span style="color:var(--text-faint)">${entryDateKind(r)}</span><br>${esc((r.title||'').slice(0,120))}</div>`).join('')}</div>`:''}
+    ${ia?`<div class="p-sec">Impact analysis</div><div style="font-size:12px;line-height:1.6"><strong>What changed:</strong> ${esc(ia.what_changed)}<br><strong>Acquirer impact:</strong> ${esc(ia.acquirer_impact)}<br><strong>Cross-border:</strong> ${esc(ia.cross_border_impact)}</div>`:''}
+    <div class="p-sec">Verification</div>
+    <div style="font-size:12.5px;margin-bottom:8px">${c.reviewed===true?`<span style="color:#15803D;font-weight:700">✓ Verified${c.verified_by?' by '+esc(c.verified_by)+' on '+esc(c.verified_at):''}</span>`:'<span style="color:#B45309">Unverified — check the figures against the source before relying on them.</span>'}</div>
+    ${c.auto_detected===false&&!VERIFS[c.id]?'':`<button class="s-btn" onclick="toggleVerify('${esc(c.id)}')">${VERIFS[c.id]?'Remove verification':'Mark as verified'}</button> <span style="font-size:10.5px;color:var(--text-faint)">saved in this browser</span>`}`;
+  document.getElementById('cl-panel-bg').style.display='block';
+  document.getElementById('cl-panel').classList.add('open');
+  if(!document.getElementById('view-changelog').classList.contains('active'))showView('changelog');
+}
+function closePanel(){document.getElementById('cl-panel').classList.remove('open');document.getElementById('cl-panel-bg').style.display='none';}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closePanel();});
+
+// ── DASHBOARD: NEEDS ATTENTION + EXPOSURE MATRIX ─────────────────
+function renderAttention(){
+  const el=document.getElementById('attention');if(!el)return;
+  const today=new Date().toISOString().slice(0,10);
+  const items=allLog().filter(c=>priorityOf(c).level==='High'&&(!c.effective_date||c.effective_date>=today||c.effective_date>=new Date(Date.now()-90*864e5).toISOString().slice(0,10)))
+    .sort((a,b)=>priorityOf(b).score-priorityOf(a).score||(a.effective_date||'9999').localeCompare(b.effective_date||'9999')).slice(0,6);
+  el.innerHTML=items.length?items.map(c=>`<div class="attn" onclick="openEntry('${esc(c.id)}')">${priBadge(c)}<span class="badge b-market">${esc(c.market)}</span><span style="flex:1">${esc((c.title||'').slice(0,115))}</span><span style="color:var(--text-faint);white-space:nowrap">${c.effective_date?fmtDate(c.effective_date):''}</span></div>`).join(''):'<div style="font-size:12px;color:var(--text-muted)">No high-priority changes in the loaded data.</div>';
+}
+function renderMatrix(){
+  const el=document.getElementById('matrix');if(!el)return;
+  const mk=['US','UK','EU','AU','SG','CA','JP'],vs=['education','healthcare','travel'];
+  const log=allLog().filter(c=>priorityOf(c).level!=='Low');
+  const cell=(m,v)=>log.filter(c=>marketMatches(c,m)&&(v==='other'?!vertsOf(c).some(x=>vs.includes(x)):vertsOf(c).includes(v))).length;
+  const shade=n=>n===0?'#fff':n<3?'#CCFBF1':n<6?'#5EEAD4':'#14B8A6';
+  el.innerHTML=`<table class="mx"><thead><tr><th></th>${vs.map(v=>`<th>${v}</th>`).join('')}<th>other</th></tr></thead><tbody>${mk.map(m=>`<tr><th style="text-align:left">${m}</th>${vs.concat(['other']).map(v=>{const n=cell(m,v);return `<td style="background:${shade(n)}" onclick="goMatrix('${m}','${v==='other'?'all':v}')">${n||'·'}</td>`;}).join('')}</tr>`).join('')}</tbody></table>`;
+}
+
 // ── WHY IT MATTERS (rule-based, no AI) ───────────────────────────
 function whyMatters(c){
   const parts=[];
@@ -758,77 +954,6 @@ function renderUpcoming(){
     <span style="min-width:92px;font-weight:700">${fmtDate(c.effective_date)}</span>
     <span class="badge b-market">${esc(c.market)}</span><span class="badge ${feeClass(c)}">${esc(feeLabel(c))}</span>
     <span style="color:var(--text)">${esc((c.title||'').slice(0,110))}</span></div>`).join('');
-}
-
-function renderChangeLog() {
-  renderFilters();
-  const el = document.getElementById('cl-list');
-  let items = allLog().filter(clMatches);
-  const sortKey = c => useReal(c) ? entryDate(c) : (c.detected_at||'').slice(0,10);
-  items = [...items].sort((a,b) => sortKey(b).localeCompare(sortKey(a)));
-  // Deduplicate tracker entries only (same market+network+category+title); Stripe entries are unique by id
-  const seen = new Set();
-  items = items.filter(c => {
-    if (isStripe(c)) return true;
-    const key = `${c.market}|${c.network}|${c.category}|${c.title}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-  document.getElementById('cl-count').textContent = `${items.length} of ${allLog().length} entries`;
-  if (!items.length) {
-    el.innerHTML = `<div class="empty"><div class="empty-icon">📭</div><p>No entries match these filters.</p></div>`;
-    return;
-  }
-  const today = new Date().toISOString().slice(0,10);
-  el.innerHTML = items.slice(0,400).map(c => {
-    const netClass = c.network === 'Visa' ? 'b-visa' : c.network === 'Mastercard' ? 'b-mc' : 'b-both';
-    const st = isStripe(c);
-    const statusBadge = st
-      ? `<span class="badge b-stripe">${esc(srcLabel(c))}</span>`
-      : c.auto_detected === false
-        ? '<span class="badge b-seed">seed</span>'
-        : c.reviewed === true
-          ? '<span class="badge" style="background:var(--green-bg);color:var(--green);border:1px solid #BBF7D0">✓ verified</span>'
-          : '<span class="badge" style="background:var(--amber-bg);color:var(--amber);border:1px solid #FCD34D">⚠ unverified</span>';
-    const d = useReal(c) ? entryDate(c) : (c.detected_at||'').slice(0,10);
-    const kind = useReal(c) ? entryDateKind(c) : 'detected';
-    const upcoming = st && c.effective_date && c.effective_date > today;
-    const ia = c.impact_analysis;
-    return `<div class="chg-card">
-      <div class="chg-head">
-        <span class="badge b-market">${esc(c.market)}</span>
-        <span class="badge ${netClass}">${esc(c.network)}</span>
-        <span class="badge ${feeClass(c)}">${esc(feeLabel(c))}</span>
-        ${c.cnp ? '<span class="badge b-cnp">CNP</span>' : ''}
-        ${cardOf(c) ? `<span class="badge b-card">${esc(cardOf(c))}</span>` : ''}
-        ${vertsOf(c).map(v=>`<span class="badge b-vert">${esc(v)}</span>`).join('')}
-        ${upcoming ? '<span class="badge b-upcoming">upcoming</span>' : ''}
-        <span class="badge b-trigger">${esc((c.trigger||'').replace(/_/g,' '))}</span>
-        ${statusBadge}
-        <span class="chg-date">${fmtDate(d)} · ${kind}</span>
-      </div>
-      <div class="chg-title">${esc(c.title)}</div>
-      <div class="chg-summary">${esc(c.summary)}</div>
-      ${st && c.effective_date ? `<div style="font-size:11.5px;color:var(--text-muted);margin-bottom:8px">Effective: <strong>${fmtDate(c.effective_date)}</strong></div>` : ''}
-      <div style="font-size:11.5px;color:var(--teal-dark);margin-bottom:8px">💡 <strong>Why it matters to Flywire:</strong> ${esc(whyMatters(c))}</div>
-      ${(c.old_value || c.new_value) ? `<div class="chg-diff">
-        <div class="diff-box diff-old"><div class="diff-label">Before</div>${esc(c.old_value || '—')}</div>
-        <div class="diff-box diff-new"><div class="diff-label">After</div>${esc(c.new_value || '—')}</div>
-      </div>` : ''}
-      ${c.new_snippet ? `<div class="chg-snippet">"${esc(c.new_snippet)}"</div>` : ''}
-      ${ia ? `
-      <div style="background:var(--teal-light);border-radius:var(--r);padding:12px 14px;margin-bottom:10px;border-left:3px solid var(--teal)">
-        <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--teal-dark);margin-bottom:6px">🤖 Auto-generated impact analysis</div>
-        <div style="font-size:12px;color:var(--text);line-height:1.6;margin-bottom:6px"><strong>What changed:</strong> ${esc(ia.what_changed)}</div>
-        <div style="font-size:12px;color:var(--text);line-height:1.6;margin-bottom:6px"><strong>Why it matters:</strong> ${esc(ia.why_it_matters)}</div>
-        <div style="font-size:12px;color:var(--text);line-height:1.6;margin-bottom:6px"><strong>Acquirer impact:</strong> ${esc(ia.acquirer_impact)}</div>
-        <div style="font-size:12px;color:var(--text);line-height:1.6;margin-bottom:8px"><strong>Cross-border impact:</strong> ${esc(ia.cross_border_impact)}</div>
-        ${ia.recommended_actions ? `<ul style="margin:0;padding-left:18px;font-size:12px;color:var(--text);line-height:1.6">${ia.recommended_actions.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
-      </div>` : ''}
-      <div class="chg-foot"><span>${esc(c.source_name)}</span>${c.source_url ? ` · <a href="${esc(c.source_url)}" target="_blank" rel="noopener">View source →</a>` : ''}</div>
-    </div>`;
-  }).join('');
 }
 
 // ── RATE LINES (Stripe) ───────────────────────────────────────────
@@ -2110,7 +2235,10 @@ function updateLivePill() {
 
 // ── INIT ──────────────────────────────────────────────────────────
 function renderAll() {
+  stampVerifs();
   renderDashboard();
+  renderAttention();
+  renderMatrix();
   renderUpcoming();
   renderDigest();
   renderGlossary();
