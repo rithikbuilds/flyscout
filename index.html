@@ -1587,7 +1587,7 @@ function updateTrendSummary(filtered) {
     trendMarket  === 'all' ? 'All markets'  : trendMarket,
     trendNetwork === 'all' ? 'All networks' : trendNetwork,
     trendView === 'credit' ? 'Credit CNP' : trendView === 'debit' ? 'Debit' : 'Events',
-    trendPeriod === '3m' ? 'Last 3 months' : trendPeriod === '6m' ? 'Last 6 months' : trendPeriod === '1y' ? 'Last 12 months' : trendPeriod === '2y' ? 'Last 2 years' : 'All time (Jan 2024 – Jun 2026)',
+    trendPeriod === '3m' ? 'Last 3 months' : trendPeriod === '6m' ? 'Last 6 months' : trendPeriod === '1y' ? 'Last 12 months' : trendPeriod === '2y' ? 'Last 2 years' : 'All time (since Jan 2024)',
   ];
   sub.textContent = parts.join(' · ') + ` · ${filtered.length} series shown`;
 
@@ -1805,17 +1805,16 @@ function renderEventTimeline() {
                      : trendPeriod === '1y' ? 12 : trendPeriod === '2y' ? 24 : 999;
   const cutoffDate = new Date(now.getFullYear(), now.getMonth() - cutoffMonths, 1);
 
-  let events = CHANGES.filter(c => {
-    const d = new Date(c.detected_at || c.effective_date || '2024-01-01');
-    return d >= cutoffDate;
-  });
+  const evDate = c => useReal(c) ? entryDate(c) : (c.detected_at || c.effective_date || '2024-01-01');
+  // Genuine rule changes only: page-change noise lives in Change Log -> Page changes to review.
+  let events = CHANGES.filter(c => !isPage(c)).filter(c => new Date(evDate(c)) >= cutoffDate);
 
   if (trendMarket  !== 'all') events = events.filter(c => c.market === trendMarket);
   if (trendNetwork !== 'all') events = events.filter(c =>
     c.network === trendNetwork || c.network === 'Both' || c.network === 'Regulator');
 
   events = [...events].sort((a, b) =>
-    new Date(b.detected_at || b.effective_date) - new Date(a.detected_at || a.effective_date));
+    new Date(evDate(b)) - new Date(evDate(a)));
 
   if (countEl) countEl.textContent = `${events.length} event${events.length===1?'':'s'}`;
 
@@ -1847,12 +1846,15 @@ function renderEventTimeline() {
   };
   const netClass = { Visa:'b-visa', Mastercard:'b-mc', Both:'b-both', Regulator:'b-both' };
 
-  el.innerHTML = events.map(c => {
+  const key = trendMarket + trendNetwork + trendPeriod;
+  if (window._evtKey !== key) { window._evtKey = key; window._evtLimit = 40; }
+  const shown = events.slice(0, window._evtLimit || 40);
+  el.innerHTML = shown.map(c => {
     const trigger = c.trigger || 'internal_capture';
     const color = triggerColor[trigger] || 'var(--border)';
     const bg    = triggerBg[trigger]    || 'var(--bg-soft)';
     const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    const d = new Date(c.detected_at || c.effective_date || '2024-01-01');
+    const d = new Date(evDate(c));
     const dateStr = months[d.getMonth()] + ' ' + d.getFullYear();
     const isLive = c.auto_detected === true;
     return `
@@ -1867,12 +1869,13 @@ function renderEventTimeline() {
           <span class="badge" style="background:${bg};color:${color};border:1px solid ${color}33">${triggerLabel[trigger]||trigger}</span>
           ${isLive ? '<span class="badge" style="background:var(--green-bg);color:var(--green);border:1px solid #BBF7D0">● live</span>' : '<span class="badge b-seed">seed</span>'}
         </div>
-        <div style="font-size:12px;font-weight:600;color:var(--navy);margin-bottom:3px">${c.title}</div>
+        <div style="font-size:12px;font-weight:600;color:var(--navy);margin-bottom:3px">${esc(c.title)}</div>
         ${(c.old_value||c.new_value) ? `<div style="font-size:11px;color:var(--text-muted);margin-bottom:3px">${c.old_value||'—'} → <strong>${c.new_value||'—'}</strong></div>` : ''}
-        <a href="${c.source_url}" target="_blank" rel="noopener" style="font-size:10.5px;font-weight:600;color:var(--teal-dark)">${c.source_name} →</a>
+        <a href="${esc(c.source_url)}" target="_blank" rel="noopener" style="font-size:10.5px;font-weight:600;color:var(--teal-dark)">${esc(c.source_name)} →</a>
       </div>
     </div>`;
   }).join('');
+  if (events.length > shown.length) el.innerHTML += `<button class="s-btn" style="margin:6px 0 14px" onclick="window._evtLimit+=40;renderEventTimeline()">Show more (${events.length - shown.length} left)</button>`;
 }
 
 
