@@ -61,7 +61,7 @@
       "category": "interchange",
       "cnp": true,
       "title": "Visa Digital Commerce Service Fee expanded to all CNP authorization attempts",
-      "summary": "Visa's CNP-specific Digital Commerce Service Fee (0.0075%) originally applied only to cleared/settled transactions. As of Jan 2025 it applies to ALL approved or denied CNP authorization attempts — a significant scope expansion with direct impact on card-not-present cost structures.",
+      "summary": "Visa's CNP-specific Digital Commerce Service Fee (0.0075%) originally applied only to cleared/settled transactions. As of Jan 2025 it applies to ALL approved or denied CNP authorization attempts — a significant scope expansion with direct impact on card-not-present cost structures. Rate schedule: 0.75 bps (0.0075%) until April 2026, 1.5 bps from April 2026, 2.25 bps from April 2027 (per Stripe, PayPal and Merchant Cost Consulting).",
       "old_value": "0.0075% applied to cleared/settled CNP transactions only",
       "new_value": "0.0075% applied to all approved or denied CNP transactions",
       "trigger": "network_policy_update",
