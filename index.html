@@ -1,1865 +1,1002 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-<title>FlyScout · Card Network Rule Tracker</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<style>
-:root{
-  --navy:#14213D; --navy-deep:#0B1426; --teal:#0D9488; --teal-light:#CCFBF1;
-  --teal-dark:#0F766E; --green:#16A34A; --green-bg:#F0FDF4; --amber:#D97706; --amber-bg:#FFFBEB;
-  --red:#DC2626; --red-bg:#FEF2F2; --blue:#2563EB; --blue-bg:#EFF6FF;
-  --bg:#FFFFFF; --bg-soft:#F8FAFC; --bg-card:#FFFFFF; --border:#E2E8F0; --border-soft:#EDF1F7;
-  --text:#14213D; --text-muted:#64748B; --text-faint:#94A3B8;
-  --r:8px; --r2:12px; --shadow:0 1px 2px rgba(20,33,61,0.05); --shadow-md:0 4px 16px rgba(20,33,61,0.08);
-  --ff:'Inter',-apple-system,sans-serif; --fm:'JetBrains Mono',monospace;
-}
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-body{font-family:var(--ff);background:var(--bg-soft);color:var(--text);line-height:1.5;-webkit-font-smoothing:antialiased}
-a{color:var(--teal-dark);text-decoration:none}
-a:hover{text-decoration:underline}
+"""
+FlyScout — Card Network Rule Tracker
+======================================
+Runs on a schedule via GitHub Actions (see .github/workflows/check-updates.yml).
+No server to host, no Python to run locally — GitHub executes this for you.
 
-/* HEADER */
-.topbar{background:var(--bg);border-bottom:1px solid var(--border);padding:0 24px;height:60px;display:flex;align-items:center;gap:24px;position:sticky;top:0;z-index:50}
-.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:16px;color:var(--navy)}
-.brand-icon{width:30px;height:30px;border-radius:7px;background:linear-gradient(135deg,var(--navy),var(--teal));display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;flex-shrink:0}
-.nav{display:flex;gap:4px;margin-left:8px}
-.nav-item{padding:8px 14px;border-radius:7px;font-size:13px;font-weight:600;color:var(--text-muted);cursor:pointer;transition:.15s}
-.nav-item:hover{background:var(--bg-soft);color:var(--text)}
-.nav-item.active{background:var(--navy);color:#fff}
-.topbar-right{margin-left:auto;display:flex;align-items:center;gap:10px}
-.live-pill{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;padding:5px 10px;border-radius:20px;background:var(--green-bg);color:var(--green);border:1px solid #BBF7D0}
-.live-dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+Every run:
+  1. Fetches each source in SOURCES, compares against last snapshot
+  2. On real change: classifies, extracts rates, logs to rule-changes.json,
+     sends detailed Slack alert
+  3. Derives live current rates from the change log → writes data/rates.json
+  4. Generates full Flywire-specific predictions (corridor, impact, actions,
+     urgency, confidence, ETA) from change history → writes data/predictions.json
+  5. Sends Slack alert only when a prediction status changes (not every run)
+  6. GitHub Actions commits all updated data/*.json back to the repo
 
-.wrap{max-width:1180px;margin:0 auto;padding:28px 24px 60px}
-.view{display:none}.view.active{display:block;animation:fade .2s ease}
-@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
-.page-title{font-size:22px;font-weight:800;color:var(--navy);margin-bottom:4px}
-.page-sub{font-size:13px;color:var(--text-muted);margin-bottom:24px}
+Maintaining this: edit SOURCES to add/remove monitored pages.
+"""
+import os, re, json, hashlib, logging
+from datetime import datetime, timezone, timedelta
 
-/* STAT CARDS */
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:28px}
-.stat-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r2);padding:18px 20px;box-shadow:var(--shadow)}
-.stat-val{font-size:28px;font-weight:800;color:var(--navy);margin-bottom:3px;font-family:var(--fm)}
-.stat-label{font-size:12px;color:var(--text-muted);font-weight:600}
-.stat-sub{font-size:11px;color:var(--text-faint);margin-top:6px}
+import requests
+from bs4 import BeautifulSoup
 
-/* BREAKDOWN GRID */
-.bd-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:28px}
-.bd-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r2);padding:18px 20px}
-.bd-title{font-size:13px;font-weight:700;color:var(--navy);margin-bottom:12px;display:flex;align-items:center;gap:6px}
-.bd-row{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--border-soft);font-size:12px}
-.bd-row:last-child{border-bottom:none}
-.bd-row-label{flex:1;color:var(--text)}
-.bd-row-bar{width:80px;height:5px;border-radius:3px;background:var(--border-soft);overflow:hidden}
-.bd-row-fill{height:100%;background:var(--teal);border-radius:3px}
-.bd-row-val{font-family:var(--fm);font-weight:600;color:var(--navy);width:24px;text-align:right}
+# ── CONFIG ──────────────────────────────────────────────────────────────
+BASE_DIR       = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR       = os.path.join(BASE_DIR, "data")
+CHANGES_FILE   = os.path.join(DATA_DIR, "rule-changes.json")
+PREDICTIONS_FILE = os.path.join(DATA_DIR, "predictions.json")
+RATES_FILE     = os.path.join(DATA_DIR, "rates.json")
+SNAPSHOTS_FILE = os.path.join(DATA_DIR, "snapshots.json")
 
-/* BADGES */
-.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:20px;font-size:10px;font-weight:700;letter-spacing:.02em}
-.b-market{background:var(--blue-bg);color:var(--blue)}
-.b-visa{background:#EEF2FF;color:#4F46E5}
-.b-mc{background:#FEF2F2;color:#DC2626}
-.b-both{background:#F1F5F9;color:#475569}
-.b-interchange{background:var(--teal-light);color:var(--teal-dark)}
-.b-surcharge{background:#FDF4FF;color:#A21CAF}
-.b-cnp{background:var(--amber-bg);color:var(--amber)}
-.b-trigger{background:var(--bg-soft);color:var(--text-muted);border:1px solid var(--border)}
-.b-due{background:var(--amber-bg);color:var(--amber)}
-.b-pending{background:var(--blue-bg);color:var(--blue)}
-.b-seed{background:#F1F5F9;color:var(--text-faint)}
+SLACK_WEBHOOK_URL = os.environ.get("SLACK_WEBHOOK_URL", "")
+GEMINI_API_KEY    = os.environ.get("GEMINI_API_KEY", "")
+GEMINI_MODEL      = "gemini-2.5-flash"
+REQUEST_TIMEOUT   = 20
+USER_AGENT = "FlyScoutBot/1.0 (+card-network-rule-tracker; Flywire Cards Network team)"
+MARKETS = ["US", "UK", "EU", "AU", "SG", "CA", "JP"]
+SOURCE_FAILURE_ALERT_THRESHOLD = 5  # alert after this many consecutive fetch failures
 
-/* FILTER BAR */
-.fbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
-.fchip{padding:5px 12px;border-radius:20px;border:1px solid var(--border);background:#fff;cursor:pointer;font-size:11px;font-weight:600;color:var(--text-muted);transition:.15s}
-.fchip:hover{border-color:var(--teal)}
-.fchip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+log = logging.getLogger("flyscout")
 
-/* CHANGE LOG CARDS */
-.chg-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r2);padding:16px 18px;margin-bottom:10px;box-shadow:var(--shadow)}
-.chg-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
-.chg-date{font-size:11px;color:var(--text-faint);font-family:var(--fm);margin-left:auto}
-.chg-title{font-size:14px;font-weight:700;color:var(--navy);margin-bottom:5px}
-.chg-summary{font-size:12.5px;color:var(--text-muted);line-height:1.6;margin-bottom:10px}
-.chg-diff{display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap}
-.diff-box{flex:1;min-width:140px;padding:8px 11px;border-radius:7px;font-size:12px}
-.diff-old{background:var(--red-bg);color:var(--red)}
-.diff-new{background:var(--green-bg);color:var(--green)}
-.diff-label{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;margin-bottom:3px;opacity:.7}
-.chg-snippet{background:var(--bg-soft);border-left:3px solid var(--border);padding:8px 12px;font-size:11.5px;color:var(--text-muted);border-radius:0 6px 6px 0;margin-bottom:10px;font-style:italic}
-.chg-foot{display:flex;align-items:center;gap:10px;font-size:11px;color:var(--text-faint)}
-.chg-foot a{font-weight:600}
 
-/* PREDICTIONS */
-.pred-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r2);padding:18px 20px;margin-bottom:12px;border-left:4px solid var(--amber)}
-.pred-card.pending{border-left-color:var(--blue)}
-.pred-head{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
-.pred-title{font-size:14px;font-weight:700;color:var(--navy)}
-.pred-reasoning{font-size:12.5px;color:var(--text-muted);line-height:1.65;margin-bottom:10px}
-.pred-method{font-size:10.5px;color:var(--text-faint);display:flex;align-items:center;gap:5px}
+# ── SOURCE REGISTRY ─────────────────────────────────────────────────────
+SOURCES = [
+    # US
+    # ── UNITED STATES ──────────────────────────────────────────────────
+    # Visa US merchant fees hub — contains download link for the annual
+    # interchange PDF and surcharge rule text. Confirmed accessible Jun 2026.
+    {"id":"us_visa_ic",  "market":"US","network":"Visa",       "category":"interchange","cnp":False,
+     "name":"Visa USA Interchange — Merchant Fees Hub",
+     "url":"https://usa.visa.com/support/small-business/regulations-fees.html"},
+    # Mastercard.com blocks GitHub Actions IPs with 403. Using Merchant Cost
+    # Consulting instead — the industry source used for our seed data entries,
+    # publicly accessible, and promptly updated when Mastercard publishes new
+    # rate schedules. Documents both rate history and effective dates.
+    {"id":"us_mc_ic",    "market":"US","network":"Mastercard", "category":"interchange","cnp":False,
+     "name":"Mastercard US Interchange Rates — Merchant Cost Consulting",
+     "url":"https://merchantcostconsulting.com/lower-credit-card-processing-fees/mastercard-interchange-rates/"},
+    # Federal Reserve Regulation II hub — confirmed accessible, tracks the
+    # debit cap and routing rules. Last updated May 2024, will change when
+    # new regulatory actions occur (Eighth Circuit ruling, new rulemaking).
+    {"id":"us_fed_reg2", "market":"US","network":"Regulator",  "category":"interchange","cnp":False,
+     "name":"Federal Reserve — Regulation II Debit Interchange",
+     "url":"https://www.federalreserve.gov/paymentsystems/regii-about.htm"},
 
-/* EMPTY STATE */
-.empty{text-align:center;padding:50px 20px;color:var(--text-faint)}
-.empty-icon{font-size:32px;margin-bottom:10px;opacity:.4}
-.empty p{font-size:13px;line-height:1.6}
+    # ── UNITED KINGDOM ─────────────────────────────────────────────────
+    # PSR card scheme and processing fees market review — confirmed working,
+    # "Last updated: May 2026", actively updated with new consultation documents.
+    {"id":"uk_psr_scheme","market":"UK","network":"Regulator", "category":"regulatory", "cnp":True,
+     "name":"UK PSR — Card Scheme and Processing Fees Market Review",
+     "url":"https://www.psr.org.uk/our-work/market-reviews/market-review-into-card-scheme-and-processing-fees/"},
+    # PSR UK-EEA cross-border interchange market review — fixed URL (404 was
+    # due to wrong path; correct path omits "consumer" and "fees").
+    {"id":"uk_psr_xborder","market":"UK","network":"Regulator","category":"interchange","cnp":True,
+     "name":"UK PSR — UK-EEA Cross-Border Interchange Market Review",
+     "url":"https://www.psr.org.uk/our-work/market-reviews/market-review-into-cross-border-interchange-fees/"},
 
-/* CHAT */
-.chat-wrap{display:flex;flex-direction:column;height:calc(100vh - 160px);max-width:760px;margin:0 auto}
-.chat-grounding{display:flex;align-items:center;gap:8px;padding:9px 14px;background:var(--teal-light);border:1px solid #99F6E4;border-radius:var(--r);font-size:11.5px;color:var(--teal-dark);margin-bottom:14px}
-.chat-body{flex:1;overflow-y:auto;padding-right:4px}
-.cmsg{display:flex;gap:10px;margin-bottom:16px}
-.cmsg.u{flex-direction:row-reverse}
-.cavt{width:30px;height:30px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800}
-.cavt.ai{background:linear-gradient(135deg,var(--navy),var(--teal));color:#fff}
-.cavt.u{background:var(--bg-soft);color:var(--text-muted);border:1px solid var(--border)}
-.cbub{max-width:82%;padding:12px 15px;border-radius:var(--r2);font-size:13px;line-height:1.7;background:var(--bg-card);border:1px solid var(--border)}
-.cmsg.u .cbub{background:var(--navy);color:#fff;border-color:var(--navy)}
-.cite-row{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
-.cite-chip{font-size:10px;padding:2px 8px;border-radius:20px;background:var(--teal-light);color:var(--teal-dark);font-weight:600}
-.cite-chip.web{background:var(--amber-bg);color:var(--amber)}
-.chat-input-row{display:flex;gap:8px;margin-top:14px;background:#fff;border:1px solid var(--border);border-radius:var(--r2);padding:8px 10px;box-shadow:var(--shadow)}
-.chat-input-row textarea{flex:1;border:none;outline:none;resize:none;font-family:var(--ff);font-size:13px;min-height:20px;max-height:90px}
-.send-btn{width:32px;height:32px;border-radius:7px;background:var(--navy);border:none;color:#fff;cursor:pointer;flex-shrink:0;font-size:13px}
-.send-btn:hover{background:var(--teal-dark)}
-.qsug{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
-.qsug-item{padding:7px 12px;border:1px solid var(--border);border-radius:20px;font-size:11.5px;color:var(--text-muted);cursor:pointer;background:#fff}
-.qsug-item:hover{border-color:var(--teal);color:var(--teal-dark)}
+    # ── EUROPEAN UNION ─────────────────────────────────────────────────
+    # EBA payment services page — confirmed working. Monitors for new
+    # IFR-related opinions, technical standards, and guidelines.
+    {"id":"eu_eba",      "market":"EU","network":"Regulator",  "category":"regulatory", "cnp":False,
+     "name":"EBA — Payment Services & IFR Regulation",
+     "url":"https://www.eba.europa.eu/regulation-and-policy/payment-services-and-electronic-money"},
 
-/* SETTINGS */
-.settings-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r2);padding:20px 22px;max-width:520px;margin-bottom:14px}
-.s-label{font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
-.s-input{width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:7px;font-size:13px;font-family:var(--fm);margin-bottom:6px}
-.s-input:focus{outline:none;border-color:var(--teal)}
-.s-status{font-size:11px;color:var(--text-faint)}
-.s-btn{padding:8px 16px;border-radius:7px;border:1px solid var(--navy);background:var(--navy);color:#fff;font-size:12px;font-weight:600;cursor:pointer}
-.s-btn:hover{background:var(--teal-dark);border-color:var(--teal-dark)}
-.s-note{font-size:11.5px;color:var(--text-muted);line-height:1.6;margin-top:10px;padding-top:10px;border-top:1px solid var(--border-soft)}
+    # ── AUSTRALIA ──────────────────────────────────────────────────────
+    # RBA media releases — more stable than the review hub which returns
+    # a 48-char maintenance page. Covers all RBA payment system announcements
+    # including the Oct 2026 surcharge ban implementation updates.
+    {"id":"au_rba",      "market":"AU","network":"Regulator",  "category":"regulatory", "cnp":True,
+     "name":"RBA — Media Releases (Payments)",
+     "url":"https://www.rba.gov.au/media-releases/"},
+    # RBA 2026 conclusions page — confirmed working, richest content source
+    # in the entire set. Tracks the Oct 2026 surcharge ban and interchange
+    # cap changes. Will update when RBA publishes implementation details.
+    {"id":"au_rba_2026", "market":"AU","network":"Regulator",  "category":"regulatory", "cnp":True,
+     "name":"RBA — 2026 Review: Merchant Card Payment Costs Conclusions",
+     "url":"https://www.rba.gov.au/payments-and-infrastructure/review-of-retail-payments-regulation/2026-03/"},
 
-.filter-label{font-size:10px;font-weight:800;color:var(--text-faint);text-transform:uppercase;letter-spacing:.08em;min-width:52px;flex-shrink:0;padding-top:6px}
+    # ── SINGAPORE ──────────────────────────────────────────────────────
+    # ── SINGAPORE ──────────────────────────────────────────────────────
+    # NOTE: The entire mas.gov.sg domain blocks GitHub Actions IP addresses
+    # (same pattern as mastercard.com). All attempts since monitoring began
+    # have returned maintenance pages or been blocked. No accessible SG source
+    # has been found that GitHub Actions can reach. Singapore is temporarily
+    # unmonitored by automation — check mas.gov.sg directly for regulatory
+    # updates. Uncomment and add a source here when one is confirmed working.
+    # {"id":"sg_placeholder", ...}
 
-.b-scheme{background:#F3E8FF;color:#6B21A8;border:1px solid #D8B4FE}
-.b-vert{background:#ECFEFF;color:#0E7490;border:1px solid #A5F3FC}
-.b-card{background:#F1F5F9;color:#334155;border:1px solid #CBD5E1}
-.b-upcoming{background:#FEF3C7;color:#92400E;border:1px solid #FCD34D}
-.b-stripe{background:#EEF2FF;color:#3730A3;border:1px solid #C7D2FE}
-.fsel{padding:6px 9px;border:1px solid var(--border);border-radius:7px;font-size:12px;background:#fff;color:var(--text)}
-.fsearch{padding:6px 10px;border:1px solid var(--border);border-radius:7px;font-size:12px;min-width:200px}
-.flab{font-size:10px;font-weight:800;color:var(--text-faint);text-transform:uppercase;letter-spacing:.08em}
-.rl-table{width:100%;border-collapse:collapse;font-size:12px;background:#fff;border:1px solid var(--border);border-radius:8px}
-.rl-table th{text-align:left;padding:8px 10px;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-faint);border-bottom:1px solid var(--border)}
-.rl-table td{padding:7px 10px;border-bottom:1px solid var(--border-soft);vertical-align:top}
-.rl-up{color:#B91C1C;font-weight:700}.rl-down{color:#15803D;font-weight:700}
-#fs-error{display:none;background:#FEF2F2;color:#991B1B;padding:8px 14px;font-size:12px;border-bottom:1px solid #FECACA}
-@media(max-width:800px){
-  .stats{grid-template-columns:1fr 1fr}
-  .bd-grid{grid-template-columns:1fr}
-  .topbar{padding:0 12px;gap:10px}
-  .brand span{display:none}
-  .nav{margin-left:0;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;flex:1}
-  .nav::-webkit-scrollbar{display:none}
-  .nav-item{white-space:nowrap;flex-shrink:0;padding:8px 11px;font-size:12px}
-  .live-pill span{display:none}
-  .wrap{padding:18px 14px 50px}
-  .page-title{font-size:18px}
-  .chat-wrap{height:calc(100vh - 200px)}
-}
-</style>
-</head>
-<body>
-<div id="fs-error"></div>
-<script>window.addEventListener('error',function(e){var b=document.getElementById('fs-error');if(b){b.style.display='block';b.textContent='Something went wrong: '+e.message;}});</script>
+    # ── GLOBAL / MULTI-MARKET TRACKERS ────────────────────────────────
+    # Merchant Cost Consulting — Visa interchange. Updates promptly when
+    # Visa publishes new rate schedules. Covers US in detail plus global
+    # context (UK, EU, AU cross-border rates referenced in articles).
+    # Already monitoring their Mastercard page as us_mc_ic above.
+    {"id":"mcc_visa",    "market":"US","network":"Visa",       "category":"interchange","cnp":False,
+     "name":"Visa Interchange Rates 2026 — Merchant Cost Consulting",
+     "url":"https://merchantcostconsulting.com/lower-credit-card-processing-fees/visa-interchange-rates/"},
+    # Clearly Payments — Future of Interchange Fees article updated when
+    # major multi-market changes occur. Covers UK, EU, AU, CA, SG in one
+    # page. Source used for several verified seed entries in our dataset.
+    {"id":"clearly_global","market":"UK","network":"Both",     "category":"interchange","cnp":True,
+     "name":"Future of Interchange Fees — Clearly Payments (multi-market)",
+     "url":"https://www.clearlypayments.com/blog/the-future-of-interchange-fees-2026-and-beyond/"},
+    # Chargebacks911 — Mastercard interchange article, updated April 2026.
+    # Covers global Mastercard changes including CNP fee updates.
+    {"id":"cb911_mc",   "market":"US","network":"Mastercard",  "category":"interchange","cnp":True,
+     "name":"Mastercard Interchange Fees 2026 — Chargebacks911",
+     "url":"https://chargebacks911.com/mastercard-interchange-fees/"},
 
-<header class="topbar">
-  <div class="brand"><div class="brand-icon">⬡</div><span>FlyScout</span></div>
-  <nav class="nav">
-    <div class="nav-item active" onclick="showView('dashboard',this)">Dashboard</div>
-    <div class="nav-item" onclick="showView('changelog',this)">Change Log</div>
-    <div class="nav-item" onclick="showView('ratelines',this)">Rate Lines</div>
-    <div class="nav-item" onclick="showView('trends',this)">Trends</div>
-    <div class="nav-item" onclick="showView('predictions',this)">Predictions</div>
-    <div class="nav-item" onclick="showView('chat',this)">Ask FlyScout</div>
-    <div class="nav-item" onclick="showView('settings',this)">Settings</div>
-  </nav>
-  <div class="topbar-right">
-    <div class="live-pill" id="live-pill"><div class="live-dot"></div><span id="live-pill-txt">Loading...</span></div>
-  </div>
-</header>
+    # FCAC Code of Conduct for the Payment Card Industry — active page,
+    # confirmed accessible.
+    {"id":"ca_fcac",     "market":"CA","network":"Regulator",  "category":"regulatory", "cnp":True,
+     "name":"FCAC — Code of Conduct for the Payment Card Industry",
+     "url":"https://www.canada.ca/en/financial-consumer-agency/services/industry/laws-regulations/credit-debit-code-conduct.html"},
+    # Government of Canada interchange news — tracks official Government
+    # announcements on Visa/Mastercard fee agreements and reforms.
+    {"id":"ca_govt_ic",  "market":"CA","network":"Both",       "category":"interchange","cnp":False,
+     "name":"FCAC — Annual Report & Payment Card News",
+     "url":"https://www.canada.ca/en/financial-consumer-agency/corporate/planning/annual-reports.html"},
 
-<div class="wrap">
+    # ── JAPAN ──────────────────────────────────────────────────────────
+    # Japan FSA recent releases — confirmed accessible from GitHub Actions.
+    {"id":"jp_fsa",      "market":"JP","network":"Regulator",  "category":"regulatory", "cnp":False,
+     "name":"Japan FSA — Recent Releases (incl. Payment Services)",
+     "url":"https://www.fsa.go.jp/en/recent.html"},
+    # Bank of Japan — payment and settlement systems overview.
+    # boj.or.jp is accessible from GitHub Actions and covers payment
+    # system policy including any interchange-related announcements.
+    {"id":"jp_boj",      "market":"JP","network":"Regulator",  "category":"regulatory", "cnp":False,
+     "name":"Bank of Japan — Payment and Settlement Systems",
+     "url":"https://www.boj.or.jp/en/paym/outline/index.htm"},
 
-  <!-- DASHBOARD -->
-  <div class="view active" id="view-dashboard">
-    <div class="page-title">Card Network Rule Tracker</div>
-    <div class="page-sub">Interchange &amp; surcharge rule changes across US, UK, EU, Australia, Singapore, Canada, Japan — Visa &amp; Mastercard</div>
+    # ── FEE-TYPE COVERAGE: assessments, cross-border, authorization, Amex ──
+    # Public pages that explain scheme/network fees (not just interchange).
+    # Added Dec 2026 — watch the first run in Actions; if one returns 403/404
+    # the health alert names it, and it can be deleted without side effects.
+    {"id":"bt_netupd_2026","market":"US","network":"Both","category":"scheme_fee","cnp":True,
+     "name":"Braintree/PayPal — Card network updates 2026",
+     "url":"https://developer.paypal.com/braintree/articles/risk-and-security/compliance/network-updates/2026"},
+    {"id":"bt_netupd_fall26","market":"US","network":"Both","category":"scheme_fee","cnp":True,
+     "name":"Braintree/PayPal — Card network updates Fall 2026",
+     "url":"https://developer.paypal.com/braintree/articles/risk-and-security/compliance/network-updates/fall/2026"},
+    {"id":"pp_spring26","market":"US","network":"Both","category":"scheme_fee","cnp":True,
+     "name":"PayPal — Spring 2026 card network release guide",
+     "url":"https://paypal.com/us/brc/article/spring-2026-release-guide"},
+    {"id":"fiserv_cardbrand","market":"US","network":"Both","category":"scheme_fee","cnp":True,
+     "name":"Fiserv — Card brand updates (public page)",
+     "url":"https://merchants.fiserv.com/en-us/partner-solutions/card-brand-updates"},
+    {"id":"amex_ca_wdr","market":"CA","network":"Amex","category":"scheme_fee","cnp":True,
+     "name":"American Express CA — OptBlue wholesale discount rate and network assessment fees",
+     "url":"https://www.americanexpress.com/ca/en/merchant/wholesale-discount-rate.html"},
+    {"id":"mcc_amex","market":"US","network":"Amex","category":"interchange","cnp":False,
+     "name":"Merchant Cost Consulting — Amex OptBlue rates (2026)",
+     "url":"https://merchantcostconsulting.com/lower-credit-card-processing-fees/amex-optblue-rates/"},
 
-    <div class="stats">
-      <div class="stat-card"><div class="stat-val" id="st-total">—</div><div class="stat-label">Rule changes tracked</div><div class="stat-sub">Since Jan 2024</div></div>
-      <div class="stat-card"><div class="stat-val" id="st-month">—</div><div class="stat-label">Changes this month</div><div class="stat-sub" id="st-month-sub">—</div></div>
-      <div class="stat-card"><div class="stat-val" id="st-lastcheck">—</div><div class="stat-label">Last automated check</div><div class="stat-sub" id="st-lastcheck-sub">Runs 3x daily via GitHub Actions</div></div>
-      <div class="stat-card"><div class="stat-val" id="st-predictions">—</div><div class="stat-label">Flywire corridors needing action</div><div class="stat-sub">Critical + high urgency</div></div>
-    </div>
+]
 
-    <div class="bd-grid">
-      <div class="bd-card"><div class="bd-title">📍 By Market</div><div id="bd-market"></div></div>
-      <div class="bd-card"><div class="bd-title">💳 By Network</div><div id="bd-network"></div></div>
-      <div class="bd-card"><div class="bd-title">📂 By Category</div><div id="bd-category"></div></div>
-      <div class="bd-card"><div class="bd-title">⚡ By Trigger Type</div><div id="bd-trigger"></div></div>
-    </div>
-  </div>
 
-  <!-- CHANGE LOG -->
-  <div class="view" id="view-changelog">
-    <div class="page-title">Change Log</div>
-    <div class="page-sub">Every detected rule change, since Jan 2024 — newest first</div>
-    <div class="fbar" id="cl-filters"></div>
-    <div class="fbar" id="cl-filters2"></div>
-    <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px" id="cl-count"></div>
-    <div id="cl-list"></div>
-  </div>
+# ── FLYWIRE MARKET INTELLIGENCE ─────────────────────────────────────────
+# Encodes Flywire's business context per market+category so the prediction
+# engine can generate specific, actionable output — not generic text.
+# Urgency is computed dynamically from trigger type and recency;
+# these templates provide the corridor/impact/action scaffolding.
 
-  <!-- RATE LINES (Stripe network cost lines: old vs new) -->
-  <div class="view" id="view-ratelines">
-    <div class="page-title">Rate Lines</div>
-    <div class="page-sub">Individual interchange and scheme-fee lines, old vs new, with change in basis points</div>
-    <div class="fbar" id="rl-filters"></div>
-    <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px" id="rl-count"></div>
-    <div id="rl-list"></div>
-  </div>
-
-  <!-- TRENDS / RATE HISTORY -->
-  <div class="view" id="view-trends">
-    <div class="page-title">Rate History</div>
-    <div class="page-sub" id="trend-sub">Showing all markets · all networks · credit CNP · all time</div>
-
-    <!-- Filter rows -->
-    <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r2);padding:14px 16px;margin-bottom:16px">
-
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
-        <span class="filter-label">Market</span>
-        <div class="fchip on" id="fm-all" onclick="setTrendMarket('all',this)">All</div>
-        <div class="fchip" id="fm-US"  onclick="setTrendMarket('US',this)">🇺🇸 US</div>
-        <div class="fchip" id="fm-UK"  onclick="setTrendMarket('UK',this)">🇬🇧 UK</div>
-        <div class="fchip" id="fm-EU"  onclick="setTrendMarket('EU',this)">🇪🇺 EU</div>
-        <div class="fchip" id="fm-AU"  onclick="setTrendMarket('AU',this)">🇦🇺 AU</div>
-        <div class="fchip" id="fm-SG"  onclick="setTrendMarket('SG',this)">🇸🇬 SG</div>
-        <div class="fchip" id="fm-CA"  onclick="setTrendMarket('CA',this)">🇨🇦 CA</div>
-        <div class="fchip" id="fm-JP"  onclick="setTrendMarket('JP',this)">🇯🇵 JP</div>
-      </div>
-
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
-        <span class="filter-label">Network</span>
-        <div class="fchip on" id="fn-all"  onclick="setTrendNetwork('all',this)">All</div>
-        <div class="fchip" id="fn-Visa"       onclick="setTrendNetwork('Visa',this)">Visa</div>
-        <div class="fchip" id="fn-Mastercard" onclick="setTrendNetwork('Mastercard',this)">Mastercard</div>
-      </div>
-
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
-        <span class="filter-label">Type</span>
-        <div class="fchip on" id="fc-credit" onclick="setTrendView('credit',this)">Credit CNP</div>
-        <div class="fchip" id="fc-debit"     onclick="setTrendView('debit',this)">Debit</div>
-        <div class="fchip" id="fc-events"    onclick="setTrendView('events',this)">Events</div>
-      </div>
-
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <span class="filter-label">Period</span>
-        <div class="fchip on" id="tp-all" onclick="setTrendPeriod('all',this)">All time</div>
-        <div class="fchip" id="tp-2y"    onclick="setTrendPeriod('2y',this)">2 years</div>
-        <div class="fchip" id="tp-1y"    onclick="setTrendPeriod('1y',this)">1 year</div>
-        <div class="fchip" id="tp-6m"    onclick="setTrendPeriod('6m',this)">6 months</div>
-        <div class="fchip" id="tp-3m"    onclick="setTrendPeriod('3m',this)">3 months</div>
-      </div>
-    </div>
-
-    <!-- Active filter summary pill row -->
-    <div id="trend-filter-pills" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px"></div>
-
-    <div class="bd-card" style="margin-bottom:16px;padding:20px">
-      <div id="chart-empty" style="display:none;text-align:center;padding:30px;color:var(--text-faint);font-size:13px"></div>
-      <canvas id="rateChart" style="max-height:280px"></canvas>
-      <div id="chart-legend" style="display:flex;gap:16px;flex-wrap:wrap;margin-top:14px"></div>
-    </div>
-
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-      <div style="font-size:13px;font-weight:800;color:var(--navy)">Change Event Timeline</div>
-      <div id="evt-count" style="font-size:11px;color:var(--text-faint)"></div>
-    </div>
-    <div id="evt-timeline"></div>
-  </div>
-
-  <!-- PREDICTIONS -->
-  <div class="view" id="view-predictions">
-    <div class="page-title">Predictions</div>
-    <div class="page-sub">Flywire-specific — grounded in your cross-border CNP corridors across education, healthcare &amp; travel · sourced from verified regulatory evidence</div>
-    <div id="pred-list"></div>
-  </div>
-
-  <!-- CHAT -->
-  <div class="view" id="view-chat">
-    <div class="page-title">Ask FlyScout</div>
-    <div class="page-sub">Grounded in tracked rule changes — searches the live web for anything not yet covered</div>
-    <div class="chat-wrap">
-      <div class="chat-grounding"><span>🔎</span><span>Answers are grounded in tracked data first. When asked about something not yet tracked, FlyScout searches the web live and cites its source.</span></div>
-      <div class="qsug" id="qsug"></div>
-      <div class="chat-body" id="chat-body"></div>
-      <div class="chat-input-row">
-        <textarea id="chat-inp" rows="1" placeholder="Ask about interchange rates, surcharge rules, or recent changes..." onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat()}"></textarea>
-        <button class="send-btn" onclick="sendChat()">→</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- SETTINGS -->
-  <div class="view" id="view-settings">
-    <div class="page-title">Settings</div>
-    <div class="page-sub">Optional — FlyScout works fully without any keys configured</div>
-    <div class="settings-card">
-      <div class="s-label">Gemini API Key (optional)</div>
-      <input type="password" class="s-input" id="gemini-key-inp" placeholder="AIzaSy..." onkeydown="if(event.key==='Enter')saveAndTestGeminiKey()"/>
-      <button class="s-btn" style="margin-bottom:8px" onclick="saveAndTestGeminiKey()">Save &amp; Test Key</button>
-      <div class="s-status" id="gemini-key-status">Not configured — chat uses local keyword search only</div>
-      <div class="s-note">Get a free key at <a href="https://aistudio.google.com" target="_blank">aistudio.google.com</a>. Stored only in your browser. Clicking "Save &amp; Test" makes one real request to Gemini to confirm the key actually works before marking it as configured — typing alone doesn't count.</div>
-    </div>
-    <div class="settings-card" style="max-width:720px">
-      <div class="s-label">Stripe / Fiserv network cost data (private)</div>
-      <div style="font-size:12.5px;color:var(--text-muted);line-height:1.7;margin-bottom:8px">Load the files one at a time (or both together): <code>stripe-updates.json</code> and <code>stripe-rate-lines.json</code> (made by <code>stripe_import.py</code>). Data stays in <strong>this browser only</strong> and is never uploaded.</div>
-      <input type="file" id="stripe-files" accept=".json" multiple style="margin-bottom:8px"/>
-      <button class="s-btn" onclick="handleStripeFiles()">Load files</button>
-      <button class="s-btn" style="background:#fff;color:var(--navy)" onclick="clearStripe()">Clear</button>
-      <div class="s-status" id="stripe-status" style="margin-top:8px">Nothing loaded</div>
-    </div>
-    <div class="settings-card">
-      <div class="s-label">Data source</div>
-      <div style="font-size:12.5px;color:var(--text-muted);line-height:1.7">
-        Rule changes are detected automatically by a scheduled script (GitHub Actions, 3x daily) and committed to <code style="font-family:var(--fm);background:var(--bg-soft);padding:1px 5px;border-radius:3px">data/rule-changes.json</code> in this repository. Slack alerts are sent server-side from that same script — configure <code style="font-family:var(--fm);background:var(--bg-soft);padding:1px 5px;border-radius:3px">SLACK_WEBHOOK_URL</code> as a repository secret to enable them. No settings needed here for that part.
-      </div>
-    </div>
-  </div>
-
-</div>
-
-<script>
-'use strict';
-
-// ── DATA LOADING ─────────────────────────────────────────────────
-let CHANGES = [];
-let STRIPE = [];        // Stripe-derived entries (kept separate so Trends/Predictions stay tracker-only)
-let RATELINES = [];
-const FEE_LABELS = {interchange:'Interchange', scheme:'Scheme fee', processing:'Processing', product:'Card product', surcharge:'Surcharge'};
-function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));}
-function feeOf(c){const k=c.category||''; return k==='scheme_fee'?'scheme':k==='card_product'?'product':k;}
-function feeLabel(c){const k=feeOf(c);return FEE_LABELS[k]||k||'other';}
-function feeClass(c){const k=feeOf(c);return k==='scheme'?'b-scheme':k==='surcharge'?'b-surcharge':'b-interchange';}
-function cardOf(c){return c.card_type||'';}
-function vertsOf(c){return Array.isArray(c.verticals)?c.verticals:[];}
-function isStripe(c){return c.source_type==='stripe_network_cost_updates';}
-function entryDate(c){return c.published_date||c.effective_date||(c.detected_at||'').slice(0,10);}
-function entryDateKind(c){return c.published_date?'published':c.effective_date?'effective':'detected';}
-function fmtDate(d){if(!d)return '—';const t=new Date(d+(d.length===10?'T00:00:00Z':''));return isNaN(t)?esc(d):t.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});}
-function allLog(){return CHANGES.concat(STRIPE);}
-function marketMatches(c,m){return c.market===m||(Array.isArray(c.markets_affected)&&c.markets_affected.includes(m));}
-
-async function loadStripeData(){
-  let u=null,l=null;
-  try{const r=await fetch('data/stripe-updates.json');if(r.ok)u=await r.json();}catch(e){}
-  try{const r=await fetch('data/stripe-rate-lines.json');if(r.ok)l=await r.json();}catch(e){}
-  try{
-    if(!u){const t=localStorage.getItem('fs_stripe_updates');if(t)u=JSON.parse(t);}
-    if(!l){const t=localStorage.getItem('fs_stripe_lines');if(t)l=JSON.parse(t);}
-  }catch(e){}
-  applyStripe(u,l);
-}
-function applyStripe(u,l){
-  const ents=u?(Array.isArray(u)?u:(u.items||u.entries||u.changes||[])):[];
-  const lines=l?(Array.isArray(l)?l:(l.items||l.lines||l.rate_lines||l.entries||[])):[];
-  STRIPE=ents.filter(e=>e&&e.status!=='no_longer_listed').map(e=>Object.assign({},e,{detected_at:e.first_seen_at||e.detected_at||''}));
-  RATELINES=lines;
-}
-let PREDICTIONS = [];
-let LIVE_RATES = {};
-let META = {};
-let FLYWIRE_PREDICTIONS = []; // populated from predictions.json below
-
-async function loadData() {
-  try {
-    const [changesRes, predsRes, ratesRes] = await Promise.all([
-      fetch('data/rule-changes.json'),
-      fetch('data/predictions.json'),
-      fetch('data/rates.json'),
-    ]);
-    const changesData = await changesRes.json();
-    const predsData   = await predsRes.json();
-    const ratesData   = ratesRes.ok ? await ratesRes.json() : {};
-
-    CHANGES  = changesData.changes || [];
-    META     = changesData._meta   || {};
-    LIVE_RATES = ratesData.rates   || {};
-
-    // Populate FLYWIRE_PREDICTIONS from live predictions.json
-    // Falls back to empty array if file doesn't have the full Flywire structure yet
-    const rawPreds = predsData.predictions || [];
-    if (rawPreds.length && rawPreds[0].corridor) {
-      // New Flywire-specific structure — use directly
-      FLYWIRE_PREDICTIONS = rawPreds;
-    } else {
-      // Old generic structure — keep hardcoded fallback defined below
-      FLYWIRE_PREDICTIONS = FLYWIRE_PREDICTIONS_FALLBACK;
-    }
-
-    // LIVE_RATES is used directly by lookupRateAnswer() and buildRatesContext()
-    // — no enrichment step needed since there's no separate hardcoded object
-    // to merge into anymore. rates.json IS the rates source.
-
-  } catch (e) {
-    console.warn('Could not load data files — running with empty dataset', e);
-    CHANGES = []; PREDICTIONS = []; META = {}; LIVE_RATES = {};
-    FLYWIRE_PREDICTIONS = FLYWIRE_PREDICTIONS_FALLBACK;
-  }
-  await loadStripeData();
-  renderAll();
+FLYWIRE_INTEL = {
+    ("AU", "surcharge"): {
+        "corridor": "International students → AU universities (Visa/MC CNP)",
+        "impact": (
+            "Flywire cannot pass card acceptance costs to payers at AU institutions "
+            "via surcharge from 1 Oct 2026 (RBA final decision). Domestic interchange "
+            "caps also cut from same date. Foreign-card interchange cap follows 1 Apr 2027 "
+            "(cost saving for international student home-country cards)."
+        ),
+        "action": (
+            "1. Audit all AU merchant agreements — identify where Flywire currently passes surcharges.\n"
+            "2. Model AU card acceptance costs under new lower interchange caps.\n"
+            "3. Decide: absorb into spread, increase base pricing, or negotiate acquirer rate reduction.\n"
+            "4. Notify AU institutional clients of any pricing changes before 1 Oct 2026."
+        ),
+        "urgency_map": {
+            "regulatory_order":      ("critical", 100),
+            "government_consultation":("high",    65),
+            "network_policy_update": ("medium",   50),
+        },
+    },
+    ("AU", "interchange"): {
+        "corridor": "International students → AU universities (Visa/MC CNP)",
+        "impact": (
+            "RBA domestic interchange caps directly affect Flywire's AU card acceptance costs. "
+            "Debit CNP reduced May 2025 (0.28%→0.22%). Foreign-card cap from 1 Apr 2027 reduces "
+            "costs for international students paying AU institutions with home-country Visa/MC."
+        ),
+        "action": (
+            "1. Update AU pricing models with new interchange caps when confirmed.\n"
+            "2. Monitor RBA publications for final cap levels on foreign cards.\n"
+            "3. Flag for annual AU pricing review."
+        ),
+        "urgency_map": {
+            "regulatory_order":      ("high",   90),
+            "government_consultation":("medium", 50),
+            "network_policy_update": ("medium",  60),
+        },
+    },
+    ("UK", "interchange"): {
+        "corridor": "EU-issued cards → UK university merchants (CNP)",
+        "impact": (
+            "Post-Brexit: EU-issued cards at UK merchants cost up to 1.50% credit / 1.20% debit CNP "
+            "(was 0.30%/0.20% under EU IFR). Surcharging banned in UK (Consumer Rights Act 2018) "
+            "so Flywire/institution absorbs the full cross-border cost. PSR market review may re-cap "
+            "toward 0.30% — a 120bps saving on EU student flows to UK universities."
+        ),
+        "action": (
+            "1. Quantify total EU-issued card CNP volume at UK merchants over last 12 months.\n"
+            "2. Model the margin impact of a 0.30% re-cap scenario vs current 1.50%.\n"
+            "3. Track PSR card-acquiring market review — submit response if consultation opens.\n"
+            "4. Avoid locking UK institutional pricing contracts beyond Q2 2026 without a PSR review clause."
+        ),
+        "urgency_map": {
+            "regulatory_order":      ("critical", 95),
+            "government_consultation":("high",    55),
+            "network_policy_update": ("high",     70),
+        },
+    },
+    ("US", "interchange"): {
+        "corridor": "US domestic payments — education, healthcare, travel (Visa/MC CNP)",
+        "impact": (
+            "US has the highest CNP credit interchange globally (2.30–2.40% Visa Signature/Infinite). "
+            "Reg II debit cap vacated by court (Aug 2025, stayed pending 8th Circuit appeal) — "
+            "if upheld, US debit costs could rise 2–4x from current 21¢+5bps. "
+            "Antitrust settlement caps qualifying consumer credit at 125bps from Mar 2025."
+        ),
+        "action": (
+            "1. Identify what percentage of US volume is domestic debit — model 2x/4x cost scenarios.\n"
+            "2. Verify whether Flywire's US institutional clients qualify for the 125bps antitrust cap.\n"
+            "3. Monitor Eighth Circuit case docket — ruling timing determines urgency of debit cost action.\n"
+            "4. Ensure US acquirer contracts allow interchange pass-through adjustment."
+        ),
+        "urgency_map": {
+            "regulatory_order":      ("high",   80),
+            "government_consultation":("medium", 40),
+            "network_policy_update": ("medium",  60),
+        },
+    },
+    ("US", "surcharge"): {
+        "corridor": "US cross-border CNP — education and healthcare payments",
+        "impact": (
+            "Visa/Mastercard antitrust settlement changed US surcharge rules: 3% cap if applied "
+            "uniformly across all card brands, 1% cap if applied selectively to Visa/MC only. "
+            "Surcharging on debit/prepaid cards remains prohibited. Cart-level disclosure required."
+        ),
+        "action": (
+            "1. Review Flywire US surcharge model — confirm which cap applies based on current implementation.\n"
+            "2. Verify cart-level disclosure compliance (required since Feb 2025).\n"
+            "3. Confirm debit/prepaid cards are excluded from any surcharge."
+        ),
+        "urgency_map": {
+            "regulatory_order":      ("high",   85),
+            "government_consultation":("medium", 40),
+            "network_policy_update": ("medium",  55),
+        },
+    },
+    ("EU", "interchange"): {
+        "corridor": "EU domestic and cross-border CNP — education and healthcare",
+        "impact": (
+            "EU IFR caps consumer credit CNP at 0.30% (cheapest market globally for Flywire). "
+            "Non-EEA cards (e.g. US/AU student paying EU university) cost 1.50% credit CNP — "
+            "capped until Nov 2029 by voluntary Visa/MC commitment (confirmed Jul 2024)."
+        ),
+        "action": (
+            "1. Low urgency — EU caps stable and extended to 2029.\n"
+            "2. Ensure EU acquirer contracts correctly apply IFR rates to consumer cards.\n"
+            "3. Flag commercial/corporate card volumes — these are NOT covered by IFR caps.\n"
+            "4. Monitor EU Parliament for proposed IFR debit cap reduction (0.20%→0.15%)."
+        ),
+        "urgency_map": {
+            "regulatory_order":      ("medium", 70),
+            "government_consultation":("low",   30),
+            "network_policy_update": ("medium", 50),
+        },
+    },
+    ("CA", "surcharge"): {
+        "corridor": "CA domestic CNP — education payments (credit cards only; Quebec exempt)",
+        "impact": (
+            "Credit card surcharging legal since Oct 2022 at 2.4% cap. Quebec institutions "
+            "cannot surcharge (Consumer Protection Act). Debit/prepaid excluded."
+        ),
+        "action": (
+            "1. Verify Quebec institutions are excluded from Flywire's CA surcharge model.\n"
+            "2. Confirm debit/prepaid cards are not surcharged in Canada.\n"
+            "3. Ensure 30-day acquirer advance notice requirement is met before any surcharge changes."
+        ),
+        "urgency_map": {
+            "regulatory_order":      ("medium", 70),
+            "government_consultation":("low",   30),
+            "network_policy_update": ("medium", 55),
+        },
+    },
+    ("CA", "interchange"): {
+        "corridor": "CA domestic CNP — education payments",
+        "impact": (
+            "SMB interchange relief targets ~0.95% average effective credit interchange for "
+            "eligible merchants. Visa SMB credit 1.35%, debit 0.50% (from Mar 2025). "
+            "Flywire's CA institutional clients may qualify for SMB rates."
+        ),
+        "action": (
+            "1. Confirm which CA institutions qualify for Visa/MC SMB interchange rates.\n"
+            "2. Update CA pricing models to reflect Mar 2025 rate reduction (1.40%→1.35% credit).\n"
+            "3. Flag for annual CA pricing review."
+        ),
+        "urgency_map": {
+            "regulatory_order":      ("medium", 65),
+            "government_consultation":("low",   30),
+            "network_policy_update": ("medium", 55),
+        },
+    },
+    ("SG", "interchange"): {
+        "corridor": "SG domestic and cross-border CNP — education and healthcare",
+        "impact": (
+            "No government interchange caps in Singapore — rates set by Visa/Mastercard alone. "
+            "MAS parliamentary scrutiny increasing (Mar 2026). "
+            "Surcharging allowed at cost of acceptance; blanket brand surcharges banned Sep 2024."
+        ),
+        "action": (
+            "1. Monitor MAS consultation publications — no imminent rule change confirmed.\n"
+            "2. Ensure Flywire's SG surcharge model is cost-of-acceptance only (no blanket brand surcharges).\n"
+            "3. Pre-transaction disclosure required for any surcharge."
+        ),
+        "urgency_map": {
+            "regulatory_order":      ("high",  75),
+            "government_consultation":("low",  20),
+            "network_policy_update": ("medium", 50),
+        },
+    },
+    ("JP", "interchange"): {
+        "corridor": "JP domestic CNP — education payments",
+        "impact": (
+            "Japan debit restructured Nov 2024: contactless NFC 0.90%, new QR tier 0.75%. "
+            "JFTC/METI interchange disclosure requirement in force since Sep 2022. "
+            "Cashless ratio reached 42.8% in 2024 (exceeded 40% target)."
+        ),
+        "action": (
+            "1. Update JP pricing models to reflect Nov 2024 debit restructuring.\n"
+            "2. Monitor METI cashless policy for any further rate mandates.\n"
+            "3. Low urgency — no further Visa/MC JP rule changes confirmed since Jan 2024."
+        ),
+        "urgency_map": {
+            "regulatory_order":      ("medium", 60),
+            "government_consultation":("low",   25),
+            "network_policy_update": ("medium", 50),
+        },
+    },
 }
 
-// ── KEY MANAGEMENT ───────────────────────────────────────────────
-// "Configured" must mean "verified to actually work" — not "something was
-// typed in the box." We store the key separately from whether it has been
-// successfully tested, and re-test only when the user explicitly asks.
-function getGeminiKey() { try { return localStorage.getItem('fs_gemini_key') || ''; } catch(e) { return ''; } }
-function getVerifiedKey() { try { return localStorage.getItem('fs_gemini_key_verified_for') || ''; } catch(e) { return ''; } }
-
-function loadKeyIntoUI() {
-  const v = getGeminiKey();
-  const inp = document.getElementById('gemini-key-inp');
-  if (inp && v) inp.value = v;
-  // Reset status as input changes, so an edited-but-untested key never
-  // shows as "Configured" — only a key that's actually been tested can.
-  if (inp) inp.addEventListener('input', () => setKeyStatus('unsaved'));
-  setKeyStatus(v && v === getVerifiedKey() ? 'verified' : (v ? 'unsaved' : 'empty'));
-}
-
-function setKeyStatus(state, detail) {
-  const st = document.getElementById('gemini-key-status');
-  if (!st) return;
-  const map = {
-    empty: { text: 'Not configured — chat uses local keyword search only', color: 'var(--text-faint)' },
-    unsaved: { text: 'Not tested yet — click "Save & Test Key" to verify it actually works', color: 'var(--amber)' },
-    testing: { text: 'Testing key against Gemini...', color: 'var(--amber)' },
-    verified: { text: '✓ Verified — key is real and working. Chat can phrase answers and search the live web.', color: 'var(--green)' },
-    invalid: { text: '✗ ' + (detail || 'Invalid key — Gemini rejected it. Double-check you copied it correctly.'), color: 'var(--red)' },
-    error: { text: '⚠ Could not verify — ' + (detail || 'network error') + '. The key was saved but not confirmed working; try testing again.', color: 'var(--amber)' },
-  };
-  const m = map[state] || map.empty;
-  st.textContent = m.text;
-  st.style.color = m.color;
-}
-
-async function saveAndTestGeminiKey() {
-  const inp = document.getElementById('gemini-key-inp');
-  const v = (inp ? inp.value.trim() : '');
-
-  if (!v) {
-    try { localStorage.removeItem('fs_gemini_key'); localStorage.removeItem('fs_gemini_key_verified_for'); } catch(e) {}
-    setKeyStatus('empty');
-    return;
-  }
-
-  setKeyStatus('testing');
-  try { localStorage.setItem('fs_gemini_key', v); } catch(e) {}
-
-  try {
-    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${v}`, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: 'Reply with the single word: ok' }] }],
-        generationConfig: { maxOutputTokens: 10 }
-      })
-    });
-    const data = await resp.json().catch(() => ({}));
-
-    if (resp.ok && data?.candidates?.length) {
-      try { localStorage.setItem('fs_gemini_key_verified_for', v); } catch(e) {}
-      setKeyStatus('verified');
-    } else {
-      const apiMsg = data?.error?.message;
-      try { localStorage.removeItem('fs_gemini_key_verified_for'); } catch(e) {}
-      setKeyStatus('invalid', apiMsg);
-    }
-  } catch (e) {
-    setKeyStatus('error', e.message);
-  }
-}
-
-// ── NAVIGATION ────────────────────────────────────────────────────
-function showView(name, el) {
-  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-  document.getElementById('view-' + name).classList.add('active');
-  if (el) el.classList.add('active');
-  if (name === 'ratelines') renderRateLines();
-  if (name === 'trends') setTimeout(renderTrends, 30); // canvas needs to be visible first to size correctly
-}
-
-// ── DASHBOARD ─────────────────────────────────────────────────────
-function renderDashboard() {
-  const total = allLog().length;
-  document.getElementById('st-total').textContent = total;
-
-  const thisMonth = new Date().toISOString().slice(0, 7);
-  const monthChanges = allLog().filter(c => (isStripe(c)?entryDate(c):(c.detected_at||'')).startsWith(thisMonth));
-  document.getElementById('st-month').textContent = monthChanges.length;
-  document.getElementById('st-month-sub').textContent = total ? `of ${total} total` : '—';
-
-  // Last automated check — only show a real timestamp if the script has
-  // actually run. Seed data has auto_detected:false so we can tell the
-  // difference between "script ran" and "just the bootstrap seed file".
-  const hasRealRun = CHANGES.some(c => c.auto_detected === true);
-  const lastCheckEl = document.getElementById('st-lastcheck');
-  const lastCheckSub = document.getElementById('st-lastcheck-sub');
-  if (hasRealRun && META.last_updated) {
-    const diffHrs = (Date.now() - new Date(META.last_updated).getTime()) / 3600000;
-    lastCheckEl.textContent = timeAgo(META.last_updated);
-    if (diffHrs > 12) {
-      // Overdue — something may be wrong with the scheduled run
-      lastCheckEl.style.color = 'var(--amber)';
-      if (lastCheckSub) {
-        lastCheckSub.textContent = '⚠ Check overdue — verify GitHub Actions is running';
-        lastCheckSub.style.color = 'var(--amber)';
-      }
-    } else {
-      lastCheckEl.style.color = '';
-      if (lastCheckSub) {
-        lastCheckSub.textContent = 'Runs 3x daily via GitHub Actions';
-        lastCheckSub.style.color = '';
-      }
-    }
-  } else {
-    lastCheckEl.textContent = 'Not yet';
-    lastCheckEl.style.fontSize = '16px';
-    if (lastCheckSub) lastCheckSub.textContent = 'Awaiting first GitHub Actions run — go to Actions tab → Run workflow';
-  }
-
-  const flagged = FLYWIRE_PREDICTIONS.filter(p => p.urgency === 'critical' || p.urgency === 'high');
-  document.getElementById('st-predictions').textContent = flagged.length;
-
-  renderBreakdown('bd-market', groupCount(allLog(), 'market'));
-  renderBreakdown('bd-network', groupCount(allLog(), 'network'));
-  renderBreakdown('bd-category', groupCount(allLog(), c => feeLabel(c) + (c.cnp ? ' (CNP)' : '')));
-  renderBreakdown('bd-trigger', groupCount(allLog(), c => (c.trigger||'').replace(/_/g,' ')));
-}
-
-function groupCount(arr, key) {
-  const counts = {};
-  arr.forEach(item => {
-    const k = typeof key === 'function' ? key(item) : item[key];
-    counts[k] = (counts[k] || 0) + 1;
-  });
-  return Object.entries(counts).sort((a,b) => b[1]-a[1]);
-}
-
-function renderBreakdown(elId, pairs) {
-  const el = document.getElementById(elId);
-  if (!pairs.length) { el.innerHTML = '<div style="font-size:11.5px;color:var(--text-faint);padding:8px 0">No data yet</div>'; return; }
-  const max = Math.max(...pairs.map(p => p[1]));
-  el.innerHTML = pairs.map(([label, count]) => `
-    <div class="bd-row">
-      <div class="bd-row-label">${label}</div>
-      <div class="bd-row-bar"><div class="bd-row-fill" style="width:${Math.round((count/max)*100)}%"></div></div>
-      <div class="bd-row-val">${count}</div>
-    </div>`).join('');
-}
-
-function timeAgo(iso) {
-  const diff = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return mins + 'm ago';
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return hrs + 'h ago';
-  return Math.floor(hrs / 24) + 'd ago';
-}
-
-// ── CHANGE LOG ────────────────────────────────────────────────────
-let activeFilter = 'all';
-const CLF = {fee:'all', network:'all', card:'all', vert:'all', src:'all', q:''};
-function opts(vals){return ['all',...vals].map(v=>`<option value="${esc(v)}">${v==='all'?'All':esc(v)}</option>`).join('');}
-function renderFilters() {
-  const log = allLog();
-  const markets = [...new Set(log.map(c => c.market))].filter(Boolean);
-  document.getElementById('cl-filters').innerHTML = ['all', ...markets].map(m =>
-    `<div class="fchip ${activeFilter===m?'on':''}" data-m="${esc(m)}">${m === 'all' ? 'All markets' : esc(m)}</div>`).join('');
-  document.querySelectorAll('#cl-filters .fchip').forEach(el=>el.onclick=()=>{activeFilter=el.dataset.m;renderChangeLog();});
-  const f2=document.getElementById('cl-filters2');
-  if(!f2.dataset.built || f2.dataset.n!==String(log.length)){
-    const uniq=a=>[...new Set(a)].filter(Boolean).sort();
-    f2.innerHTML=`<span class="flab">Fee</span><select class="fsel" id="f-fee">${opts(uniq(log.map(feeLabel)))}</select>
-      <span class="flab">Network</span><select class="fsel" id="f-net">${opts(uniq(log.map(c=>c.network)))}</select>
-      <span class="flab">Card</span><select class="fsel" id="f-card">${opts(uniq(log.map(cardOf)))}</select>
-      <span class="flab">Vertical</span><select class="fsel" id="f-vert">${opts(uniq(log.flatMap(vertsOf)))}</select>
-      <span class="flab">Source</span><select class="fsel" id="f-src">${opts(['FlyScout tracker','Stripe'])}</select>
-      <input class="fsearch" id="f-q" placeholder="Search title or summary"/>`;
-    f2.dataset.built='1'; f2.dataset.n=String(log.length);
-    const bind=(id,k)=>{const e=document.getElementById(id);e.value=CLF[k];e.onchange=()=>{CLF[k]=e.value;renderChangeLog();};};
-    bind('f-fee','fee');bind('f-net','network');bind('f-card','card');bind('f-vert','vert');bind('f-src','src');
-    const q=document.getElementById('f-q');q.value=CLF.q;q.oninput=()=>{CLF.q=q.value;renderChangeLog();};
-  }
-}
-function clMatches(c){
-  if(activeFilter!=='all' && !marketMatches(c,activeFilter)) return false;
-  if(CLF.fee!=='all' && feeLabel(c)!==CLF.fee) return false;
-  if(CLF.network!=='all' && c.network!==CLF.network) return false;
-  if(CLF.card!=='all' && cardOf(c)!==CLF.card) return false;
-  if(CLF.vert!=='all' && !vertsOf(c).includes(CLF.vert)) return false;
-  if(CLF.src!=='all' && (isStripe(c)?'Stripe':'FlyScout tracker')!==CLF.src) return false;
-  if(CLF.q && !((c.title||'')+' '+(c.summary||'')).toLowerCase().includes(CLF.q.toLowerCase())) return false;
-  return true;
-}
-function renderChangeLog() {
-  renderFilters();
-  const el = document.getElementById('cl-list');
-  let items = allLog().filter(clMatches);
-  const sortKey = c => isStripe(c) ? entryDate(c) : (c.detected_at||'').slice(0,10);
-  items = [...items].sort((a,b) => sortKey(b).localeCompare(sortKey(a)));
-  // Deduplicate tracker entries only (same market+network+category+title); Stripe entries are unique by id
-  const seen = new Set();
-  items = items.filter(c => {
-    if (isStripe(c)) return true;
-    const key = `${c.market}|${c.network}|${c.category}|${c.title}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-  document.getElementById('cl-count').textContent = `${items.length} of ${allLog().length} entries`;
-  if (!items.length) {
-    el.innerHTML = `<div class="empty"><div class="empty-icon">📭</div><p>No entries match these filters.</p></div>`;
-    return;
-  }
-  const today = new Date().toISOString().slice(0,10);
-  el.innerHTML = items.slice(0,400).map(c => {
-    const netClass = c.network === 'Visa' ? 'b-visa' : c.network === 'Mastercard' ? 'b-mc' : 'b-both';
-    const st = isStripe(c);
-    const statusBadge = st
-      ? '<span class="badge b-stripe">Stripe</span>'
-      : c.auto_detected === false
-        ? '<span class="badge b-seed">seed</span>'
-        : c.reviewed === true
-          ? '<span class="badge" style="background:var(--green-bg);color:var(--green);border:1px solid #BBF7D0">✓ verified</span>'
-          : '<span class="badge" style="background:var(--amber-bg);color:var(--amber);border:1px solid #FCD34D">⚠ unverified</span>';
-    const d = st ? entryDate(c) : (c.detected_at||'').slice(0,10);
-    const kind = st ? entryDateKind(c) : 'detected';
-    const upcoming = st && c.effective_date && c.effective_date > today;
-    const ia = c.impact_analysis;
-    return `<div class="chg-card">
-      <div class="chg-head">
-        <span class="badge b-market">${esc(c.market)}</span>
-        <span class="badge ${netClass}">${esc(c.network)}</span>
-        <span class="badge ${feeClass(c)}">${esc(feeLabel(c))}</span>
-        ${c.cnp ? '<span class="badge b-cnp">CNP</span>' : ''}
-        ${cardOf(c) ? `<span class="badge b-card">${esc(cardOf(c))}</span>` : ''}
-        ${vertsOf(c).map(v=>`<span class="badge b-vert">${esc(v)}</span>`).join('')}
-        ${upcoming ? '<span class="badge b-upcoming">upcoming</span>' : ''}
-        <span class="badge b-trigger">${esc((c.trigger||'').replace(/_/g,' '))}</span>
-        ${statusBadge}
-        <span class="chg-date">${fmtDate(d)} · ${kind}</span>
-      </div>
-      <div class="chg-title">${esc(c.title)}</div>
-      <div class="chg-summary">${esc(c.summary)}</div>
-      ${st && c.effective_date ? `<div style="font-size:11.5px;color:var(--text-muted);margin-bottom:8px">Effective: <strong>${fmtDate(c.effective_date)}</strong></div>` : ''}
-      ${(c.old_value || c.new_value) ? `<div class="chg-diff">
-        <div class="diff-box diff-old"><div class="diff-label">Before</div>${esc(c.old_value || '—')}</div>
-        <div class="diff-box diff-new"><div class="diff-label">After</div>${esc(c.new_value || '—')}</div>
-      </div>` : ''}
-      ${c.new_snippet ? `<div class="chg-snippet">"${esc(c.new_snippet)}"</div>` : ''}
-      ${ia ? `
-      <div style="background:var(--teal-light);border-radius:var(--r);padding:12px 14px;margin-bottom:10px;border-left:3px solid var(--teal)">
-        <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--teal-dark);margin-bottom:6px">🤖 Auto-generated impact analysis</div>
-        <div style="font-size:12px;color:var(--text);line-height:1.6;margin-bottom:6px"><strong>What changed:</strong> ${esc(ia.what_changed)}</div>
-        <div style="font-size:12px;color:var(--text);line-height:1.6;margin-bottom:6px"><strong>Why it matters:</strong> ${esc(ia.why_it_matters)}</div>
-        <div style="font-size:12px;color:var(--text);line-height:1.6;margin-bottom:6px"><strong>Acquirer impact:</strong> ${esc(ia.acquirer_impact)}</div>
-        <div style="font-size:12px;color:var(--text);line-height:1.6;margin-bottom:8px"><strong>Cross-border impact:</strong> ${esc(ia.cross_border_impact)}</div>
-        ${ia.recommended_actions ? `<ul style="margin:0;padding-left:18px;font-size:12px;color:var(--text);line-height:1.6">${ia.recommended_actions.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
-      </div>` : ''}
-      <div class="chg-foot"><span>${esc(c.source_name)}</span>${c.source_url ? ` · <a href="${esc(c.source_url)}" target="_blank" rel="noopener">View source →</a>` : ''}</div>
-    </div>`;
-  }).join('');
-}
-
-// ── RATE LINES (Stripe) ───────────────────────────────────────────
-const RLF = {market:'all', network:'all', fee:'all', change:'changed', q:'', limit:300};
-function rlDelta(r){
-  const d = r.delta_bps;
-  if (d==null || isNaN(d)) return '—';
-  const v = Math.round(d*100)/100;
-  return `<span class="${v>0?'rl-up':v<0?'rl-down':''}">${v>0?'+':''}${v} bps</span>`;
-}
-function renderRateLines(){
-  const f=document.getElementById('rl-filters'), el=document.getElementById('rl-list'), cnt=document.getElementById('rl-count');
-  if(!f) return;
-  if(!RATELINES.length){
-    f.innerHTML='';cnt.textContent='';
-    el.innerHTML='<div class="empty"><div class="empty-icon">📄</div><p>No rate lines loaded. Open Settings and load <strong>stripe-rate-lines.json</strong> (private, stays in your browser).</p></div>';
-    return;
-  }
-  if(!f.dataset.built){
-    const uniq=a=>[...new Set(a)].filter(Boolean).sort();
-    const mk=uniq(RATELINES.flatMap(r=>r.markets_affected||r.markets||[r.market]));
-    f.innerHTML=`<span class="flab">Market</span><select class="fsel" id="rl-m">${opts(mk)}</select>
-      <span class="flab">Network</span><select class="fsel" id="rl-n">${opts(uniq(RATELINES.map(r=>r.network)))}</select>
-      <span class="flab">Fee</span><select class="fsel" id="rl-f">${opts(uniq(RATELINES.map(r=>FEE_LABELS[feeOf(r)]||feeOf(r))))}</select>
-      <span class="flab">Change</span><select class="fsel" id="rl-c"><option value="changed">Changed only</option><option value="all">All lines</option><option value="removed">Removed</option></select>
-      <input class="fsearch" id="rl-q" placeholder="Search lines"/>`;
-    f.dataset.built='1';
-    const bind=(id,k)=>{const e=document.getElementById(id);e.value=RLF[k];e.onchange=()=>{RLF[k]=e.value;RLF.limit=300;renderRateLines();};};
-    bind('rl-m','market');bind('rl-n','network');bind('rl-f','fee');bind('rl-c','change');
-    document.getElementById('rl-q').oninput=e=>{RLF.q=e.target.value;RLF.limit=300;renderRateLines();};
-  }
-  const q=RLF.q.toLowerCase();
-  const rows=RATELINES.filter(r=>{
-    const ms=r.markets_affected||r.markets||[r.market];
-    if(RLF.market!=='all'&&!ms.includes(RLF.market))return false;
-    if(RLF.network!=='all'&&r.network!==RLF.network)return false;
-    if(RLF.fee!=='all'&&(FEE_LABELS[feeOf(r)]||feeOf(r))!==RLF.fee)return false;
-    if(RLF.change==='changed'&&(r.unchanged||r.removed))return false;
-    if(RLF.change==='removed'&&!r.removed)return false;
-    if(q&&!JSON.stringify(r).toLowerCase().includes(q))return false;
-    return true;
-  });
-  cnt.textContent=`${rows.length} of ${RATELINES.length} lines`;
-  const shown=rows.slice(0,RLF.limit);
-  const nm=r=>esc(r.name||r.line||r.fee_name||r.label||r.description||r.title||'');
-  el.innerHTML=`<div style="overflow-x:auto"><table class="rl-table"><thead><tr><th>Market</th><th>Network</th><th>Fee</th><th>Line</th><th>Old</th><th>New</th><th>Change</th><th>Effective</th></tr></thead><tbody>${
-    shown.map(r=>`<tr><td>${esc((r.markets_affected||r.markets||[r.market]).join(', '))}</td><td>${esc(r.network)}</td><td>${esc(FEE_LABELS[feeOf(r)]||feeOf(r))}</td><td>${nm(r)}${r.removed?' <span class="badge b-upcoming">removed</span>':''}</td><td>${esc(r.old_raw||'—')}</td><td>${esc(r.new_raw||'—')}</td><td>${rlDelta(r)}</td><td>${fmtDate(r.effective_date)}</td></tr>`).join('')
-  }</tbody></table></div>${rows.length>shown.length?`<button class="s-btn" style="margin-top:10px" onclick="RLF.limit+=300;renderRateLines()">Show 300 more</button>`:''}`;
-}
-
-// ── STRIPE FILE LOADER (browser-only) ─────────────────────────────
-function renderStripeSettings(){
-  const el=document.getElementById('stripe-status'); if(!el) return;
-  el.textContent = STRIPE.length||RATELINES.length ? `Loaded: ${STRIPE.length} updates, ${RATELINES.length} rate lines` : 'Nothing loaded';
-}
-function handleStripeFiles(){
-  const files=[...document.getElementById('stripe-files').files];
-  if(!files.length){document.getElementById('stripe-status').textContent='Choose a .json file first';return;}
-  let u=null,l=null,n=files.length;
-  files.forEach(f=>{const r=new FileReader();r.onload=()=>{
-    try{const j=JSON.parse(r.result);
-      const it=(j.items||j)[0]||{}; if(/rate-lines/.test(f.name)||('old_raw' in it)) l=j; else u=j;}catch(e){document.getElementById('stripe-status').textContent='Could not read '+f.name;}
-    if(--n===0) finishStripeLoad(u,l);
-  };r.readAsText(f);});
-}
-function finishStripeLoad(u,l){
-  try{ if(u)localStorage.setItem('fs_stripe_updates',JSON.stringify(u)); }catch(e){}
-  try{ if(l)localStorage.setItem('fs_stripe_lines',JSON.stringify(l)); }catch(e){document.getElementById('stripe-status').textContent='Loaded, but the rate-lines file is too big to remember after refresh';}
-  applyStripe(u||{entries:STRIPE},l||RATELINES);
-  document.getElementById('cl-filters2').dataset.built='';document.getElementById('rl-filters').dataset.built='';
-  renderAll();
-}
-function clearStripe(){
-  try{localStorage.removeItem('fs_stripe_updates');localStorage.removeItem('fs_stripe_lines');}catch(e){}
-  STRIPE=[];RATELINES=[];
-  document.getElementById('cl-filters2').dataset.built='';document.getElementById('rl-filters').dataset.built='';
-  renderAll();
-}
-
-// ── PREDICTIONS ───────────────────────────────────────────────────
-// ── FLYWIRE PREDICTION ENGINE ────────────────────────────────────
-// Predictions are grounded in Flywire's actual business:
-// cross-border CNP payments for education, healthcare, and travel
-// across 7 markets. Every prediction shows corridor impact, Flywire
-// action required, and which tracked regulatory evidence it's from.
-
-const FLYWIRE_PREDICTIONS_FALLBACK = [
-  {
-    id: 'fw_au_surcharge_ban',
-    urgency: 'critical',
-    title: 'Australia surcharging ban takes effect 1 October 2026',
-    eta: '1 Oct 2026 — 3 months away',
-    market: 'AU',
-    network: 'Both',
-    category: 'surcharge',
-    status: 'confirmed',
-    corridor: 'International students → AU universities (Visa/MC CNP)',
-    impact: 'Flywire can no longer pass card acceptance costs to payers at AU institutions via a surcharge. Any card cost not absorbed into pricing must be restructured before 1 Oct 2026. Domestic debit/prepaid interchange caps also reduced from same date.',
-    action: '1. Audit all AU merchant agreements — identify where Flywire currently passes surcharges.\n2. Model AU card acceptance costs post-ban at new lower interchange caps.\n3. Decide: absorb into spread, increase base pricing, or negotiate acquirer rate reduction.\n4. Notify AU institutional clients of any pricing changes before Oct 1.',
-    evidence: 'RBA Conclusions Paper (31 Mar 2026) — final regulatory decision confirmed.',
-    evidence_url: 'https://www.rba.gov.au/media-releases/2026/mr-26-10.html',
-    confidence: 100,
-  },
-  {
-    id: 'fw_uk_psr_cnp',
-    urgency: 'high',
-    title: 'UK PSR may cap post-Brexit EU-card CNP rates',
-    eta: 'Q3–Q4 2026',
-    market: 'UK',
-    network: 'Both',
-    category: 'interchange',
-    status: 'open_consultation',
-    corridor: 'EU-issued cards → UK university merchants (CNP)',
-    impact: 'Current EU-card CNP interchange at UK merchants is up to 1.5% credit / 1.2% debit (was 0.3%/0.2% under EU IFR). Flywire handles large volumes of EU students paying UK tuition — a PSR-imposed cap back toward 0.3% would reduce UK cross-border card costs by up to 120bps.',
-    action: '1. Quantify total EU-card CNP volume at UK merchants over last 12 months.\n2. Model the margin impact of a 0.3% cap scenario vs current 1.5%.\n3. Track PSR card-acquiring market review updates — submit response if consultation opens.\n4. Do not lock UK pricing contracts beyond Q2 2026 without PSR clause.',
-    evidence: 'UK PSR Card Acquiring Market Review (active) — cross-border rate divergence under active scrutiny.',
-    evidence_url: 'https://www.psr.org.uk/our-work/card-acquiring/',
-    confidence: 55,
-  },
-  {
-    id: 'fw_us_reg2_appeal',
-    urgency: 'high',
-    title: 'US Regulation II debit cap — appeal could restore or raise cap',
-    eta: 'Eighth Circuit ruling likely 2026–2027',
-    market: 'US',
-    network: 'Both',
-    category: 'interchange',
-    status: 'legal_process',
-    corridor: 'US domestic debit card payments — healthcare, education, travel',
-    impact: 'The District Court vacated Regulation II entirely (Aug 2025, stayed pending appeal). Three outcomes possible: (1) 8th Circuit reinstates current 21¢+5bps cap — no change. (2) Court upholds vacatur — debit interchange returns to uncapped network rates, potentially 2–4x current costs for US debit flows. (3) Fed issues a replacement rule. Flywire US debit-card volumes are directly exposed.',
-    action: '1. Identify what % of US volume is domestic debit.\n2. Model 2x and 4x debit interchange scenarios on US acquiring P&L.\n3. Monitor Eighth Circuit case docket — ruling timing will determine urgency.\n4. Ensure US acquirer contracts allow for interchange pass-through adjustment.',
-    evidence: 'Corner Post v. Federal Reserve (ND 2025) — vacatur stayed pending Eighth Circuit appeal.',
-    evidence_url: 'https://www.cooley.com/news/insight/2025/2025-08-15-district-court-vacates-regulation-iis-debit-card-interchange-fee-standard',
-    confidence: 40,
-  },
-  {
-    id: 'fw_eu_debit_tightening',
-    urgency: 'medium',
-    title: 'EU IFR debit cap may be reduced further (0.20% → 0.15%)',
-    eta: 'Q1–Q2 2027',
-    market: 'EU',
-    network: 'Both',
-    category: 'interchange',
-    status: 'open_consultation',
-    corridor: 'EU domestic debit — students/patients at EU institutions',
-    impact: 'EU Parliament is consulting on a further reduction of the IFR consumer debit cap from 0.20% to 0.15%. For Flywire, a 5bps reduction on EU debit CNP lowers interchange cost on EU domestic flows — modest benefit at scale given Flywire\'s EU education volume.',
-    action: '1. Low urgency — monitor European Commission and EBA publications.\n2. Note the interregional caps (non-EEA cards in EEA, currently 1.15% debit / 1.50% credit CNP) are separately extended to Nov 2029 — no near-term change on those.\n3. Flag for annual EU pricing review.',
-    evidence: 'EU IFR Regulation 2015/751 domestic caps stable; interregional caps extended to Nov 2029 (Jul 2024).',
-    evidence_url: 'https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32015R0751',
-    confidence: 35,
-  },
-  {
-    id: 'fw_au_foreign_cap',
-    urgency: 'medium',
-    title: 'AU foreign-card interchange cap introduced 1 April 2027',
-    eta: '1 Apr 2027 — 10 months away',
-    market: 'AU',
-    network: 'Both',
-    category: 'interchange',
-    status: 'confirmed',
-    corridor: 'Non-AU cards (e.g. international student home cards) → AU merchants CNP',
-    impact: 'RBA Conclusions Paper confirms a new interchange cap on foreign-card transactions at AU merchants from 1 April 2027. This directly affects Flywire\'s international student flows where students pay AU tuition using their home-country Visa/MC — currently uncapped at network international rates. This is a cost reduction for Flywire\'s AU cross-border inbound acquiring.',
-    action: '1. Quantify foreign-card CNP volume at AU merchants in Flywire\'s portfolio.\n2. Wait for RBA to publish the specific cap level (expected consultation mid-2026 per the Conclusions Paper).\n3. Update AU cross-border pricing models once the cap rate is published.',
-    evidence: 'RBA Conclusions Paper (31 Mar 2026) — foreign-card cap confirmed, effective 1 Apr 2027.',
-    evidence_url: 'https://www.rba.gov.au/media-releases/2026/mr-26-10.html',
-    confidence: 100,
-  },
-  {
-    id: 'fw_sg_mas',
-    urgency: 'low',
-    title: 'Singapore MAS may formalize interchange / surcharge standards',
-    eta: '2027+',
-    market: 'SG',
-    network: 'Both',
-    category: 'regulatory',
-    status: 'open_consultation',
-    corridor: 'SG domestic and cross-border CNP — education and healthcare',
-    impact: 'MAS responded to parliamentary questions on Visa/Mastercard interchange fee transparency (Mar 2026). No concrete rule change yet, but increased parliamentary scrutiny is typically a precursor to regulatory action. Singapore currently has no interchange caps and allows CNP surcharging at cost of acceptance.',
-    action: '1. Low urgency — no imminent rule change confirmed.\n2. Track MAS consultation and payment system publications.\n3. Ensure Flywire\'s SG surcharge model complies with current "cost of acceptance only" rules.',
-    evidence: 'MAS written reply to Parliamentary Questions on Visa/Mastercard fees, Mar 2026.',
-    evidence_url: 'https://www.mas.gov.sg/news/parliamentary-replies/2026/written-reply-to-parliamentary-question-on-visa-and-mastercard-fees',
-    confidence: 20,
-  },
-];
-
-function getPredActioned(id) {
-  try { return localStorage.getItem('fw_pred_actioned_' + id) || ''; } catch(e) { return ''; }
-}
-function toggleActioned(id) {
-  try {
-    const key = 'fw_pred_actioned_' + id;
-    if (localStorage.getItem(key)) {
-      localStorage.removeItem(key);
-    } else {
-      localStorage.setItem(key, new Date().toISOString());
-    }
-  } catch(e) {}
-  renderPredictions();
-}
-
-function renderPredictions() {
-  const el = document.getElementById('pred-list');
-  if (!el) return;
-
-  const urgencyConfig = {
-    critical: { label: '🔴 Act now', bg: 'var(--red-bg)', color: 'var(--red)', border: '#FCA5A5', left: 'var(--red)' },
-    high:     { label: '🟡 Act soon', bg: 'var(--amber-bg)', color: 'var(--amber)', border: '#FCD34D', left: 'var(--amber)' },
-    medium:   { label: '🔵 Monitor', bg: 'var(--blue-bg)', color: 'var(--blue)', border: '#93C5FD', left: 'var(--blue)' },
-    low:      { label: '⚪ Low priority', bg: 'var(--bg-soft)', color: 'var(--text-faint)', border: 'var(--border)', left: 'var(--border)' },
-  };
-
-  const statusLabel = {
-    confirmed: '✓ Confirmed — final regulatory decision',
-    open_consultation: '⏳ Open consultation / under review',
-    legal_process: '⚖️ Active legal proceedings',
-  };
-
-  const netClass = { Visa: 'b-visa', Mastercard: 'b-mc', Both: 'b-both' };
-
-  el.innerHTML = FLYWIRE_PREDICTIONS.map(p => {
-    const u = urgencyConfig[p.urgency] || urgencyConfig.low;
-    const actionedAt = getPredActioned(p.id);
-    const isActioned = !!actionedAt;
-    const actionedDate = actionedAt ? new Date(actionedAt).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }) : '';
-
-    return `
-    <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r2);padding:18px 20px;margin-bottom:14px;border-left:4px solid ${isActioned ? 'var(--green)' : u.left};box-shadow:var(--shadow);${isActioned ? 'opacity:0.75' : ''}">
-
-      <div style="display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">
-        ${isActioned
-          ? `<span class="badge" style="background:var(--green-bg);color:var(--green);border:1px solid #BBF7D0">✓ Team actioned ${actionedDate}</span>`
-          : `<span class="badge" style="background:${u.bg};color:${u.color};border:1px solid ${u.border}">${u.label}</span>`
-        }
-        <span class="badge b-market">${p.market}</span>
-        <span class="badge ${netClass[p.network]||'b-both'}">${p.network}</span>
-        <span class="badge b-interchange">${p.category}</span>
-        <span style="margin-left:auto;font-size:10px;color:var(--text-faint);font-family:'JetBrains Mono',monospace;padding-top:3px">${p.eta}</span>
-      </div>
-
-      <div style="font-size:14px;font-weight:700;color:var(--navy);margin-bottom:6px">${p.title}</div>
-
-      <div style="font-size:11px;color:var(--teal-dark);font-weight:600;margin-bottom:8px;display:flex;align-items:center;gap:5px">
-        <span>✈️</span><span>Flywire corridor: ${p.corridor}</span>
-      </div>
-
-      <div style="background:var(--bg-soft);border-radius:var(--r);padding:10px 13px;margin-bottom:10px;border-left:3px solid ${isActioned ? 'var(--green)' : u.left}">
-        <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--text-faint);margin-bottom:4px">Business impact</div>
-        <div style="font-size:12px;color:var(--text-muted);line-height:1.65">${p.impact}</div>
-      </div>
-
-      <div style="background:var(--green-bg);border-radius:var(--r);padding:10px 13px;margin-bottom:10px;border-left:3px solid var(--green)">
-        <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--green);margin-bottom:4px">Recommended actions</div>
-        <div style="font-size:12px;color:var(--text);line-height:1.75;white-space:pre-line">${p.action}</div>
-      </div>
-
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <div style="font-size:10px;color:var(--text-faint);flex:1">
-          <span style="font-weight:700">Evidence:</span> ${p.evidence}
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
-          <span style="font-size:10px;color:var(--text-faint)">Confidence: <strong style="color:var(--text)">${p.confidence}%</strong></span>
-          <a href="${p.evidence_url}" target="_blank" rel="noopener" style="font-size:10px;font-weight:600;color:var(--teal-dark)">View source →</a>
-        </div>
-      </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding-top:10px;border-top:1px solid var(--border-soft)">
-        <div style="font-size:10px;color:var(--text-faint)">${statusLabel[p.status] || p.status}</div>
-        <button onclick="toggleActioned('${p.id}')" style="padding:5px 12px;border-radius:20px;border:1px solid ${isActioned ? 'var(--green)' : 'var(--border)'};background:${isActioned ? 'var(--green-bg)' : 'var(--bg-soft)'};color:${isActioned ? 'var(--green)' : 'var(--text-muted)'};font-size:10.5px;font-weight:600;cursor:pointer">
-          ${isActioned ? '↩ Mark as pending' : '✓ Mark as actioned'}
-        </button>
-      </div>
-    </div>`;
-  }).join('');
+# Default intel for market+category combinations not explicitly mapped
+DEFAULT_INTEL = {
+    "corridor": "Cross-border CNP payments across Flywire's market portfolio",
+    "impact":   "Regulatory activity detected — review for impact on Flywire's card acceptance costs and rules.",
+    "action":   "1. Review the tracked change for pricing/compliance implications.\n2. Escalate to Cards Network team if material rate or rule change confirmed.",
+    "urgency_map": {
+        "regulatory_order":       ("high",   75),
+        "government_consultation": ("medium", 40),
+        "network_policy_update":   ("medium", 55),
+        "internal_capture":        ("low",    20),
+    },
 }
 
 
-// ── RATE HISTORY CHART — all filters wired together ──────────────
-// Generate labels dynamically from Jan 2024 to the current month
-// so the chart always extends to today — never stops at a hardcoded date.
-const RATE_LABELS_ALL = (function() {
-  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const start = new Date(2024, 0); // Jan 2024
-  const now = new Date();
-  const labels = [];
-  let d = new Date(start);
-  while (d <= now) {
-    labels.push(months[d.getMonth()] + ' ' + String(d.getFullYear()).slice(2));
-    d.setMonth(d.getMonth() + 1);
-  }
-  return labels;
-})();
+# ── KEYWORD CLASSIFICATION ───────────────────────────────────────────────
+CATEGORY_KEYWORDS = {
+    "interchange": ["interchange", "reimbursement fee", "merchant discount rate", "ifr cap"],
+    "surcharge":   ["surcharge", "surcharging", "cost of acceptance", "checkout fee"],
+    "scheme_fee":  ["assessment", "scheme fee", "network fee", "cross-border fee", "authorization fee", "system integrity", "digital commerce"],
+}
+CNP_KEYWORDS   = ["card-not-present", "card not present", "cnp", "e-commerce", "ecommerce", "online"]
+TRIGGER_KEYWORDS = {
+    "regulatory_order":       ["regulation", "mandate", "shall not exceed", "statutory", "compliance deadline"],
+    "government_consultation":["consultation", "review", "feedback", "submission", "discussion paper", "proposed"],
+    "network_policy_update":  ["effective", "bulletin", "rule change", "scheme update", "network announces"],
+    "scheme_review":          ["periodic review", "scheduled review"],
+}
+RATE_PATTERN = re.compile(r"\b(\d{1,2}\.\d{1,3})\s*%")
 
 
-// Each dataset tagged with market + network so filters can include/exclude
-// ── DYNAMIC CHART ENGINE ─────────────────────────────────────────────
-// Instead of 30 hardcoded monthly numbers per series, we store only the
-// Jan 2024 starting rate. buildDynamicLines() then walks the CHANGES
-// array and steps the rate whenever a matching detected change has an
-// extractable number — making the chart lines self-updating.
+def classify_category(text, default_category):
+    if default_category in ("interchange", "surcharge", "scheme_fee"):
+        return default_category
+    tl = text.lower()
+    scores = {cat: sum(tl.count(k) for k in kws) for cat, kws in CATEGORY_KEYWORDS.items()}
+    best = max(scores, key=scores.get)
+    return best if scores[best] > 0 else "interchange"
 
-const BASELINE_RATES = {
-  credit: [
-    { label:'US Visa Signature CNP',       mkt:'US', net:'Visa',       cat:'interchange', color:'#2563EB', startRate:2.20 },
-    { label:'US MC World Elite CNP',        mkt:'US', net:'Mastercard', cat:'interchange', color:'#1D4ED8', startRate:2.40 },
-    { label:'UK domestic credit (PSR)',     mkt:'UK', net:'Visa',       cat:'interchange', color:'#DC2626', startRate:0.30 },
-    { label:'UK EU-card CNP (post-Brexit)', mkt:'UK', net:'Both', cat:'interchange', color:'#F87171', startRate:0.30 },
-    { label:'EU IFR cap (intra-EEA)',       mkt:'EU', net:'Visa',       cat:'interchange', color:'#7C3AED', startRate:0.30 },
-    { label:'EU non-EEA card CNP',          mkt:'EU', net:'Mastercard', cat:'interchange', color:'#A78BFA', startRate:1.50 },
-    { label:'AU consumer credit CNP',       mkt:'AU', net:'Both',       cat:'interchange', color:'#D97706', startRate:0.80 },
-    { label:'CA Visa SMB credit',           mkt:'CA', net:'Visa',       cat:'interchange', color:'#16A34A', startRate:1.40 },
-    { label:'SG consumer credit CNP',       mkt:'SG', net:'Both',       cat:'interchange', color:'#DB2777', startRate:1.20 },
-    { label:'JP consumer credit CNP',       mkt:'JP', net:'Both',       cat:'interchange', color:'#0891B2', startRate:1.80 },
-  ],
-  debit: [
-    { label:'EU IFR debit cap',             mkt:'EU', net:'Both',       cat:'interchange', color:'#7C3AED', startRate:0.20 },
-    { label:'UK domestic debit (PSR)',      mkt:'UK', net:'Both',       cat:'interchange', color:'#DC2626', startRate:0.20 },
-    { label:'AU MC debit CNP',              mkt:'AU', net:'Mastercard', cat:'interchange', color:'#D97706', startRate:0.28 },
-    { label:'CA Visa debit SMB',            mkt:'CA', net:'Visa',       cat:'interchange', color:'#16A34A', startRate:0.65 },
-    { label:'JP MC contactless NFC',        mkt:'JP', net:'Mastercard', cat:'interchange', color:'#0891B2', startRate:1.10 },
-    { label:'SG consumer debit CNP',        mkt:'SG', net:'Both',       cat:'interchange', color:'#DB2777', startRate:0.65 },
-  ],
-};
 
-// KNOWN_RATE_STEPS removed — these historical rate steps are now stored
-// as seed entries in data/rule-changes.json (ids: seed_known_uk_brexit,
-// seed_known_ca_smb_credit, seed_known_ca_smb_debit, seed_known_au_debit_cnp,
-// seed_known_jp_debit, seed_known_us_visa_sig). The chart now derives all
-// rate steps from the single source of truth: rule-changes.json.
-
-function buildDynamicLines(baselines) {
-  const N = RATE_LABELS_ALL.length;
-
-  return baselines.map(b => {
-    // All rate change events come from CHANGES (rule-changes.json).
-    // This includes both seed entries (auto_detected:false) and
-    // auto-detected entries (auto_detected:true) — all treated equally.
-    const steps = [];
-
-    CHANGES
-      .filter(c => {
-        const mktOk = c.market === b.mkt;
-        const netOk = c.network === b.net || (c.network === 'Both' && b.net === 'Both');
-        const catOk = c.category === b.cat;
-        const hasRate = extractRate(c.new_value || '') !== null;
-        if (!mktOk || !netOk || !catOk || !hasRate) return false;
-        // Skip entries whose effective_date predates the chart window (Jan 2024).
-        // Those changes are already reflected in the baseline startRate.
-        // Only effective_date is checked — if null, we fall back to detected_at
-        // which is always within the monitoring window.
-        if (c.effective_date && c.effective_date < '2024-01-01') return false;
-        return true;
-      })
-      .forEach(c => {
-        const rate = extractRate(c.new_value);
-        if (rate === null) return;
-        const dateToUse = (c.effective_date && c.effective_date >= '2024-01-01')
-          ? c.effective_date : c.detected_at;
-        const idx = dateToLabelIndex(dateToUse);
-        if (idx === null) return;
-
-        // Rate-continuity guard: if old_value is present and it differs from
-        // the baseline's current rate by more than 40%, this step likely belongs
-        // to a different product tier (e.g. debit vs credit). Skip it.
-        const oldRate = extractRate(c.old_value);
-        if (oldRate !== null) {
-          const currentAtIdx = steps.filter(s => s.idx <= idx).reduce((_, s) => s.rate, b.startRate);
-          if (Math.abs(oldRate - currentAtIdx) / currentAtIdx > 0.40) return;
-        }
-
-        steps.push({ idx, rate, source: c.auto_detected ? 'live' : 'seed', title: c.title });
-      });
-
-    steps.sort((a, z) => a.idx - z.idx);
-
-    let currentRate = b.startRate;
-    let stepPtr = 0;
-    const data = [];
-    for (let i = 0; i < N; i++) {
-      while (stepPtr < steps.length && steps[stepPtr].idx <= i) {
-        currentRate = steps[stepPtr].rate;
-        stepPtr++;
-      }
-      data.push(parseFloat(currentRate.toFixed(4)));
-    }
-
-    return { ...b, data };
-  });
+# Finer fee-type labels (shown in the dashboard "Fee type" filter).
+FEE_TYPE_KEYWORDS = {
+    "assessment":    ["assessment", "acquirer volume", "brand volume fee", "dues"],
+    "cross_border":  ["cross-border", "cross border", "interregional", "currency conversion", "fx fee"],
+    "authorization": ["authorization", "authorisation", "excessive retr", "decline", "retry", "retries", "system integrity"],
+    "dispute":       ["chargeback", "dispute", "arbitration", "retrieval request", "vamp", "fraud monitoring"],
+    "tokenization":  ["token", "digital commerce", "credential", "3ds", "authentication"],
+    "network_access":["access fee", "registration", "program participation", "annual fee", "non-compliance", "compliance fee"],
+    "interchange":   ["interchange", "reimbursement fee", "ifr cap"],
+    "surcharge":     ["surcharge", "surcharging", "cost of acceptance"],
+}
+CARD_TYPE_KEYWORDS = {"credit": ["credit card", "consumer credit", "commercial credit"], "debit": ["debit"], "prepaid": ["prepaid"]}
+VERTICAL_KEYWORDS = {
+    "education": ["education", "tuition", "university", "school"], "healthcare": ["healthcare", "medical", "hospital"],
+    "travel": ["travel", "airline", "lodging", "hotel", "cruise"], "utilities": ["utilit"],
+    "government": ["government", "public sector"], "restaurants": ["restaurant", "quick serve"],
+    "insurance": ["insurance"], "b2b": ["b2b", "business-to-business", "commercial card", "large ticket"],
 }
 
-// Events bar chart — computed dynamically from CHANGES per market per month
-function buildEventsData() {
-  const N = RATE_LABELS_ALL.length;
-  const marketColors = {US:'#2563EB',UK:'#DC2626',EU:'#7C3AED',AU:'#D97706',SG:'#DB2777',CA:'#16A34A',JP:'#0891B2'};
-  return MARKET_CODES.map(mkt => {
-    const data = new Array(N).fill(0);
-    CHANGES.filter(c => c.market === mkt).forEach(c => {
-      const idx = dateToLabelIndex(c.detected_at || c.effective_date);
-      if (idx !== null && idx < N) data[idx]++;
-    });
-    return { label: mkt, mkt, net: 'Both', color: marketColors[mkt] || '#64748B', isBar: true, data };
-  }).filter(d => d.data.some(v => v > 0)); // hide markets with no events
-}
+def _best_label(text, table, multi=False):
+    tl = text.lower()
+    hits = {k: sum(tl.count(w) for w in ws) for k, ws in table.items()}
+    hits = {k: v for k, v in hits.items() if v > 0}
+    if multi:
+        return sorted(hits, key=hits.get, reverse=True)[:3]
+    return max(hits, key=hits.get) if hits else None
+
+def classify_cnp(text, source_cnp_flag):
+    if source_cnp_flag:
+        return True
+    return any(k in text.lower() for k in CNP_KEYWORDS)
 
 
+def classify_trigger(text):
+    tl = text.lower()
+    scores = {t: sum(tl.count(k) for k in kws) for t, kws in TRIGGER_KEYWORDS.items()}
+    best = max(scores, key=scores.get)
+    return best if scores[best] > 0 else "internal_capture"
 
-// Timeline events — each tagged with market + network for filtering
-const TIMELINE_EVENTS = [
-  {date:'Jan 2024',mkt:'US',net:'Mastercard',title:'Mastercard Excessive Authorization Fee raised to $0.30',severity:'medium'},
-  {date:'Jan 2024',mkt:'CA',net:'Both',title:'Canada surcharging legalized — 2.4% cap takes effect',severity:'high'},
-  {date:'Jan 2024',mkt:'UK',net:'Both',title:'UK post-Brexit EU-card CNP confirmed at 1.50% credit / 1.20% debit',severity:'high'},
-  {date:'Jan 2024',mkt:'EU',net:'Both',title:'EU IFR domestic caps confirmed stable — 0.20% debit / 0.30% credit',severity:'low'},
-  {date:'Jan 2024',mkt:'JP',net:'Both',title:'JFTC/METI interchange disclosure requirement confirmed in force',severity:'low'},
-  {date:'Jan 2024',mkt:'UK',net:'Both',title:'Fed Reserve Regulation II comment period extended to May 2024',severity:'medium'},
-  {date:'Jun 2024',mkt:'US',net:'Both',title:'Visa/Mastercard antitrust settlement — surcharge cap to 3% (uniform) or 1% (selective)',severity:'high'},
-  {date:'Jul 2024',mkt:'EU',net:'Both',title:'EU interregional interchange caps extended to November 2029',severity:'medium'},
-  {date:'Sep 2024',mkt:'CA',net:'Both',title:'Canada small-business interchange relief — ~0.95% average effective credit',severity:'medium'},
-  {date:'Sep 2024',mkt:'SG',net:'Both',title:'Singapore: blanket card-brand surcharges banned by MAS guidance',severity:'medium'},
-  {date:'Oct 2024',mkt:'AU',net:'Both',title:'RBA opens formal Review of Merchant Card Payment Costs and Surcharging',severity:'medium'},
-  {date:'Nov 2024',mkt:'JP',net:'Mastercard',title:'Japan debit restructured — contactless 0.90%, QR tier 0.75% (new)',severity:'medium'},
-  {date:'Jan 2025',mkt:'US',net:'Both',title:'Visa/Mastercard settlement — 125bps cap on qualifying consumer credit for 8 years',severity:'critical'},
-  {date:'Jan 2025',mkt:'US',net:'Visa',title:'Visa Digital Commerce Service Fee expanded to all CNP auth attempts',severity:'high'},
-  {date:'Jan 2025',mkt:'US',net:'Mastercard',title:'Mastercard Excessive Authorization Fee raised to $0.50',severity:'medium'},
-  {date:'Mar 2025',mkt:'CA',net:'Visa',title:'Visa Canada SMB rates: 1.35% credit, 0.50% debit',severity:'medium'},
-  {date:'May 2025',mkt:'AU',net:'Mastercard',title:'AU MC debit CNP reduced: 0.22% + $0.08 (from 0.28% + $0.10)',severity:'medium'},
-  {date:'Jul 2025',mkt:'AU',net:'Both',title:'RBA Consultation Paper: preliminary view to ban surcharging entirely',severity:'high'},
-  {date:'Aug 2025',mkt:'US',net:'Both',title:'US District Court vacates Regulation II debit cap (stayed pending appeal)',severity:'critical'},
-  {date:'Oct 2025',mkt:'AU',net:'Both',title:'RBA extends review timeline to March 2026',severity:'low'},
-  {date:'Mar 2026',mkt:'AU',net:'Both',title:'RBA Final Decision: surcharging BANNED from 1 Oct 2026 · interchange caps cut',severity:'critical'},
-  {date:'Mar 2026',mkt:'SG',net:'Both',title:'MAS parliamentary questions on Visa/Mastercard fee transparency',severity:'low'},
-];
 
-// Active filter state
-let trendPeriod  = 'all';
-let trendView    = 'credit';
-let trendMarket  = 'all';
-let trendNetwork = 'all';
-let rateChartInst = null;
+def extract_rates(text):
+    return RATE_PATTERN.findall(text or "")
 
-// Filter setters — each one re-renders everything
-function setTrendPeriod(p, el) {
-  trendPeriod = p;
-  document.querySelectorAll('[id^="tp-"]').forEach(b => b.classList.remove('on'));
-  if (el) el.classList.add('on');
-  renderTrends();
-}
-function setTrendView(v, el) {
-  trendView = v;
-  document.querySelectorAll('[id^="fc-"]').forEach(b => b.classList.remove('on'));
-  if (el) el.classList.add('on');
-  renderTrends();
-}
-function setTrendMarket(m, el) {
-  trendMarket = m;
-  document.querySelectorAll('[id^="fm-"]').forEach(b => b.classList.remove('on'));
-  if (el) el.classList.add('on');
-  renderTrends();
-}
-function setTrendNetwork(n, el) {
-  trendNetwork = n;
-  document.querySelectorAll('[id^="fn-"]').forEach(b => b.classList.remove('on'));
-  if (el) el.classList.add('on');
-  renderTrends();
-}
 
-// Apply market+network filter to any dataset array
-function applyFilters(datasets) {
-  return datasets.filter(d => {
-    const mktOk = trendMarket === 'all' || d.mkt === trendMarket;
-    const netOk = trendNetwork === 'all' || d.net === trendNetwork || d.net === 'Both';
-    return mktOk && netOk;
-  });
-}
+def diff_rates(old_text, new_text):
+    old_rates = extract_rates(old_text)
+    new_rates = extract_rates(new_text)
+    if old_rates and new_rates and old_rates != new_rates:
+        return (", ".join(r + "%" for r in old_rates[:4]),
+                ", ".join(r + "%" for r in new_rates[:4]))
+    return None, None
 
-// Apply period slice to labels + datasets
-function applyPeriod(datasets) {
-  const n = RATE_LABELS_ALL.length;
-  const cutoff = trendPeriod === '3m' ? n-3
-               : trendPeriod === '6m' ? n-6
-               : trendPeriod === '1y' ? n-12
-               : trendPeriod === '2y' ? n-24
-               : 0;
-  return {
-    labels: RATE_LABELS_ALL.slice(cutoff),
-    datasets: datasets.map(d => ({ ...d, data: d.data.slice(cutoff) }))
-  };
-}
 
-function updateTrendSummary(filtered) {
-  const sub = document.getElementById('trend-sub');
-  const pills = document.getElementById('trend-filter-pills');
-  if (!sub || !pills) return;
+# ── FETCH & EXTRACT ──────────────────────────────────────────────────────
+def fetch(url):
+    r = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT)
+    r.raise_for_status()
+    return r
 
-  const parts = [
-    trendMarket  === 'all' ? 'All markets'  : trendMarket,
-    trendNetwork === 'all' ? 'All networks' : trendNetwork,
-    trendView === 'credit' ? 'Credit CNP' : trendView === 'debit' ? 'Debit' : 'Events',
-    trendPeriod === '3m' ? 'Last 3 months' : trendPeriod === '6m' ? 'Last 6 months' : trendPeriod === '1y' ? 'Last 12 months' : trendPeriod === '2y' ? 'Last 2 years' : 'All time (Jan 2024 – Jun 2026)',
-  ];
-  sub.textContent = parts.join(' · ') + ` · ${filtered.length} series shown`;
 
-  // Active filter pills (non-default values only)
-  const active = [];
-  if (trendMarket  !== 'all') active.push({ label: trendMarket,  fn: () => { setTrendMarket('all', document.getElementById('fm-all')); } });
-  if (trendNetwork !== 'all') active.push({ label: trendNetwork, fn: () => { setTrendNetwork('all', document.getElementById('fn-all')); } });
-  if (trendView !== 'credit') active.push({ label: trendView,    fn: () => { setTrendView('credit', document.getElementById('fc-credit')); } });
-  if (trendPeriod  !== 'all') active.push({ label: trendPeriod,  fn: () => { setTrendPeriod('all', document.getElementById('tp-all')); } });
-  pills.innerHTML = active.map((a, i) =>
-    `<div style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;background:var(--navy);color:#fff;border-radius:20px;font-size:10.5px;font-weight:600;cursor:pointer" onclick="(${a.fn.toString()})()">${a.label} ✕</div>`
-  ).join('');
-}
+def extract_text(resp):
+    soup = BeautifulSoup(resp.text, "html.parser")
+    for tag in soup(["script", "style", "nav", "footer", "header", "noscript"]):
+        tag.decompose()
+    return re.sub(r"\s+", " ", soup.get_text(separator=" ", strip=True)).strip()
 
-// ── LIVE CHANGE OVERLAY ENGINE ───────────────────────────────────
-// Extracts numeric rate changes from the live CHANGES array and
-// overlays them as scatter markers on the baseline chart lines.
-// This means every auto-detected rate change appears on the chart
-// automatically — no manual chart update needed.
 
-const RATE_REGEX = /(\d{1,2}\.\d{1,3})\s*%/;
+def content_hash(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
-function extractRate(str) {
-  if (!str) return null;
-  const m = RATE_REGEX.exec(str);
-  return m ? parseFloat(m[1]) : null;
-}
 
-// Map a detected change date to the closest label index in RATE_LABELS_ALL
-function dateToLabelIndex(isoDate) {
-  try {
-    const d = new Date(isoDate);
-    const yr = d.getFullYear();
-    const mo = d.getMonth(); // 0-based
-    // RATE_LABELS_ALL starts Jan 2024 (2024-01 = index 0)
-    const base = new Date('2024-01-01');
-    const months = (yr - base.getFullYear()) * 12 + mo - base.getMonth();
-    return Math.max(0, Math.min(months, RATE_LABELS_ALL.length - 1));
-  } catch { return null; }
-}
+def now_iso():
+    return datetime.now(timezone.utc).isoformat()
 
-// Build overlay datasets from live CHANGES that have extractable rate numbers
-// Each overlay point sits on the same Y as the new_value rate, at the right month
-function buildOverlayDatasets(filteredBaselines, labels, cutoffIndex) {
-  if (trendView === 'events') return []; // no overlay for bar chart
 
-  const overlays = [];
+# ── STORAGE HELPERS ──────────────────────────────────────────────────────
+def load_json(path, default):
+    if not os.path.exists(path):
+        return default
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (json.JSONDecodeError, OSError):
+        return default
 
-  // For each detected change with numeric old+new values
-  CHANGES.forEach(c => {
-    const newRate = extractRate(c.new_value);
-    if (newRate === null) return; // skip if no extractable number
-    const oldRate = extractRate(c.old_value);
 
-    // Find the matching baseline dataset(s) by market + category
-    const matchingBaselines = filteredBaselines.filter(b => {
-      const mktMatch = b.mkt === c.market || b.mkt === 'Both';
-      const catMatch = trendView === 'credit'
-        ? c.category === 'interchange' || c.category === 'regulatory'
-        : c.category === 'interchange' || c.category === 'regulatory';
-      return mktMatch && catMatch;
-    });
+def save_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
 
-    const labelIdx = dateToLabelIndex(c.detected_at || c.effective_date);
-    if (labelIdx === null) return;
 
-    // Adjust for the period cutoff (chart only shows a slice of labels)
-    const adjustedIdx = labelIdx - cutoffIndex;
-    if (adjustedIdx < 0 || adjustedIdx >= labels.length) return;
+# ── SLACK ALERTS ─────────────────────────────────────────────────────────
+def slack_post(payload):
+    if not SLACK_WEBHOOK_URL:
+        log.info("No SLACK_WEBHOOK_URL — skipping: %s", payload.get("text", "")[:80])
+        return
+    try:
+        r = requests.post(SLACK_WEBHOOK_URL, json=payload, timeout=10)
+        if r.status_code >= 300:
+            log.warning("Slack %s: %s", r.status_code, r.text[:200])
+    except requests.exceptions.RequestException as e:
+        log.warning("Slack post failed: %s", e)
 
-    // Build a scatter point at the detected rate value
-    const pointData = new Array(labels.length).fill(null);
-    pointData[adjustedIdx] = newRate;
 
-    // Pick colour based on direction: green = rate decreased (good), red = increased
-    const isIncrease = oldRate !== null && newRate > oldRate;
-    const pointColor = isIncrease ? '#DC2626' : '#16A34A';
+def send_change_alert(change):
+    cnp_tag   = " · CNP-focused" if change["cnp"] else ""
+    old_val   = change["old_value"] or "—"
+    new_val   = change["new_value"] or "—"
+    trigger_l = change["trigger"].replace("_", " ").title()
+    blocks = [
+        {"type": "header", "text": {"type": "plain_text",
+            "text": f"📋 FlyScout: {change['market']} {change['network']} {change['category']} change detected"}},
+        {"type": "section", "fields": [
+            {"type": "mrkdwn", "text": f"*Market:*\n{change['market']}"},
+            {"type": "mrkdwn", "text": f"*Network:*\n{change['network']}"},
+            {"type": "mrkdwn", "text": f"*Category:*\n{change['category'].title()}{cnp_tag}"},
+            {"type": "mrkdwn", "text": f"*Trigger:*\n{trigger_l}"},
+        ]},
+        {"type": "section", "text": {"type": "mrkdwn", "text": f"*What changed:*\n{change['summary']}"}},
+        {"type": "section", "fields": [
+            {"type": "mrkdwn", "text": f"*Before:*\n{old_val}"},
+            {"type": "mrkdwn", "text": f"*After:*\n{new_val}"},
+        ]},
+    ]
+    if change.get("new_snippet"):
+        blocks.append({"type": "section", "text": {"type": "mrkdwn",
+            "text": f"*Source text:*\n>{change['new_snippet'][:300]}"}})
+    blocks.append({"type": "actions", "elements": [
+        {"type": "button", "text": {"type": "plain_text", "text": "🔗 Open Source"},
+         "url": change["source_url"]}]})
+    blocks.append({"type": "context", "elements": [
+        {"type": "mrkdwn", "text": f"Detected {change['detected_at']} · {change['source_name']} · FlyScout"}]})
+    slack_post({"text": f"📋 FlyScout: {change['market']} {change['network']} change detected", "blocks": blocks})
 
-    const label = `${c.market} detected: ${oldRate !== null ? oldRate.toFixed(2)+'% → ' : ''}${newRate.toFixed(2)}%`;
-    const tooltipDetail = `${c.title}\n${c.detected_at ? c.detected_at.slice(0,10) : ''} · ${c.source_name}`;
 
-    overlays.push({
-      type: 'scatter',
-      label,
-      data: pointData.map((v, i) => v !== null ? { x: labels[i], y: v } : null).filter(Boolean),
-      backgroundColor: pointColor,
-      borderColor: '#fff',
-      borderWidth: 2,
-      pointRadius: 8,
-      pointHoverRadius: 10,
-      pointStyle: 'rectRot', // diamond shape — distinct from baseline dots
-      _tooltipDetail: tooltipDetail,
-      _isOverlay: true,
-    });
-  });
+def send_prediction_alert(pred):
+    urgency_emoji = {"critical": "🔴", "high": "🟡", "medium": "🔵", "low": "⚪"}.get(pred.get("urgency","low"), "⚪")
+    blocks = [
+        {"type": "header", "text": {"type": "plain_text",
+            "text": f"{urgency_emoji} FlyScout Prediction: {pred['market']} {pred['network']} {pred['category']}"}},
+        {"type": "section", "text": {"type": "mrkdwn",
+            "text": f"*{pred['title']}*\n\n*Corridor:* {pred.get('corridor','—')}\n\n*Flywire impact:* {pred.get('impact','—')[:300]}"}},
+        {"type": "section", "text": {"type": "mrkdwn",
+            "text": f"*ETA:* {pred.get('eta','Unknown')} · *Confidence:* {pred.get('confidence',0)}% · *Status:* {pred.get('status','—')}"}},
+        {"type": "section", "text": {"type": "mrkdwn",
+            "text": f"*Recommended actions:*\n{pred.get('action','—')[:400]}"}},
+        {"type": "context", "elements": [
+            {"type": "mrkdwn", "text": f"Evidence: {pred.get('evidence','—')} · Computed {pred.get('computed_at','—')[:10]} · FlyScout prediction engine"}]},
+    ]
+    slack_post({"text": f"{urgency_emoji} FlyScout Prediction: {pred['title']}", "blocks": blocks})
 
-  return overlays;
-}
 
-function buildRateChart() {
-  const canvas  = document.getElementById('rateChart');
-  const legEl   = document.getElementById('chart-legend');
-  const emptyEl = document.getElementById('chart-empty');
-  if (!canvas) return;
+# ── CHANGE DETECTION ─────────────────────────────────────────────────────
+# Patterns that indicate a transient/maintenance page rather than real content.
+# If the fetched page matches any of these, skip hash comparison entirely —
+# do not update the snapshot, do not fire an alert.
+MAINTENANCE_PATTERNS = [
+    r"sorry,?\s+this\s+service\s+is\s+currently\s+unavailable",
+    r"this\s+page\s+is\s+(temporarily\s+)?unavailable",
+    r"maintenance\s+mode",
+    r"we.ll\s+be\s+back\s+soon",
+    r"service\s+is\s+down\s+for\s+maintenance",
+    r"temporarily\s+offline",
+    r"site\s+is\s+undergoing\s+maintenance",
+    r"please\s+try\s+again\s+later",
+    r"503\s+service\s+unavailable",
+]
+MAINTENANCE_RE = re.compile("|".join(MAINTENANCE_PATTERNS), re.IGNORECASE)
 
-  const rawDatasets = trendView === 'credit' ? buildDynamicLines(BASELINE_RATES.credit)
-                    : trendView === 'debit'  ? buildDynamicLines(BASELINE_RATES.debit)
-                    :                          buildEventsData();
+# Minimum useful content length. Pages shorter than this are almost certainly
+# error pages, redirects to login walls, or CDN blocks — not real content.
+MIN_CONTENT_LENGTH = 500
 
-  const filtered = applyFilters(rawDatasets);
-  updateTrendSummary(filtered);
+def is_maintenance_page(text):
+    """Return True if the page looks like a maintenance/error page."""
+    if len(text) < MIN_CONTENT_LENGTH:
+        return True
+    return bool(MAINTENANCE_RE.search(text[:2000]))
 
-  if (rateChartInst) { rateChartInst.destroy(); rateChartInst = null; }
 
-  if (!filtered.length) {
-    canvas.style.display = 'none';
-    emptyEl.style.display = 'block';
-    emptyEl.innerHTML = `<div style="font-size:28px;margin-bottom:8px;opacity:.3">📊</div>No data for the selected combination.<br><span style="font-size:11px">Try broadening the Market or Network filter.</span>`;
-    if (legEl) legEl.innerHTML = '';
-    return;
-  }
-  canvas.style.display = '';
-  emptyEl.style.display = 'none';
+def generate_impact_analysis(change, intel):
+    """
+    Calls Gemini to generate a structured impact analysis for a detected change.
+    Stored permanently in the change entry — generated once, read many times.
+    Returns None if GEMINI_API_KEY is not set or the call fails.
+    """
+    if not GEMINI_API_KEY:
+        log.info("No GEMINI_API_KEY — skipping impact analysis generation")
+        return None
 
-  const n = RATE_LABELS_ALL.length;
-  const cutoffIndex = trendPeriod === '3m' ? n-3 : trendPeriod === '6m' ? n-6
-                    : trendPeriod === '1y' ? n-12 : trendPeriod === '2y' ? n-24 : 0;
-  const { labels, datasets } = applyPeriod(filtered);
-  const isBar = datasets.some(d => d.isBar);
+    prompt = f"""You are a card network specialist analysing a rule change for Flywire's Cards Network team.
+Flywire processes high-value cross-border card-not-present payments for education, healthcare, and travel.
 
-  // Build live overlay markers from detected changes
-  const overlayDatasets = isBar ? [] : buildOverlayDatasets(filtered, labels, cutoffIndex);
-  const hasOverlays = overlayDatasets.length > 0;
+Detected change:
+- Market: {change['market']}
+- Network: {change['network']}
+- Category: {change['category']} {'(CNP)' if change.get('cnp') else ''}
+- Title: {change['title']}
+- Summary: {change['summary']}
+- Before: {change.get('old_value') or 'not specified'}
+- After: {change.get('new_value') or 'not specified'}
+- Trigger: {change.get('trigger', 'unknown')}
+- Source snippet: {change.get('new_snippet') or 'not available'}
+- Flywire corridor: {intel.get('corridor', 'Cross-border CNP payments')}
 
-  const allDatasets = [
-    ...datasets.map(d => ({
-      label: d.label,
-      data: d.data,
-      borderColor: d.color,
-      backgroundColor: isBar ? d.color + 'CC' : 'transparent',
-      tension: 0.3,
-      pointRadius: isBar ? 0 : (filtered.length <= 3 ? 4 : 2),
-      pointHoverRadius: 5,
-      borderWidth: isBar ? 0 : 2,
-      fill: false,
-    })),
-    ...overlayDatasets,
-  ];
+Respond ONLY with a JSON object (no markdown, no preamble) containing:
+{{
+  "what_changed": "one precise sentence — what specifically changed and by how much",
+  "why_it_matters": "one sentence — regulatory or market significance",
+  "acquirer_impact": "one sentence — direct impact on acquiring banks",
+  "cross_border_impact": "one sentence — impact on cross-border CNP payment companies like Flywire",
+  "recommended_actions": ["action 1", "action 2", "action 3"]
+}}
 
-  rateChartInst = new Chart(canvas.getContext('2d'), {
-    type: isBar ? 'bar' : 'line',
-    data: { labels, datasets: allDatasets },
-    options: {
-      responsive: true,
-      interaction: { mode: 'nearest', intersect: true },
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          callbacks: {
-            label: ctx => {
-              const ds = ctx.dataset;
-              const v  = ctx.parsed.y;
-              if (ds._isOverlay) {
-                return [
-                  ` 🔴 Detected change: ${v.toFixed(2)}%`,
-                  ` ${ds._tooltipDetail || ''}`,
-                ];
-              }
-              return ` ${ds.label}: ${isBar ? v + ' event(s)' : v.toFixed(2) + '%'}`;
+Be specific. Use numbers where available. Do not invent figures not in the data above."""
+
+    try:
+        resp = requests.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}",
+            json={
+                "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                "generationConfig": {"maxOutputTokens": 600, "temperature": 0.1},
             },
-            title: ctx => ctx[0]?.label || '',
-          }
+            timeout=30,
+        )
+        if not resp.ok:
+            log.warning("Gemini impact analysis failed: %s %s", resp.status_code, resp.text[:200])
+            return None
+        data = resp.json()
+        text = (data.get("candidates", [{}])[0]
+                .get("content", {}).get("parts", [{}])[0].get("text", ""))
+        text = text.strip().strip("`").strip()
+        if text.startswith("json"):
+            text = text[4:].strip()
+        result = json.loads(text)
+        result["generated_at"] = now_iso()
+        result["model"] = GEMINI_MODEL
+        log.info("Impact analysis generated for %s", change["id"])
+        return result
+    except Exception as e:
+        log.warning("Impact analysis generation failed: %s", e)
+        return None
+
+
+def check_source(source, snapshots, changes_store):
+    sid = source["id"]
+    snap = snapshots.get(sid, {})
+
+    try:
+        resp = fetch(source["url"])
+        text = extract_text(resp)
+    except requests.exceptions.RequestException as e:
+        log.warning("[%s] fetch failed: %s", sid, e)
+        # Item 15 — track consecutive failures for source health monitoring
+        snap["consecutive_failures"] = snap.get("consecutive_failures", 0) + 1
+        snap["last_failure"] = now_iso()
+        snap["last_failure_reason"] = str(e)[:200]
+        snapshots[sid] = snap
+        if snap["consecutive_failures"] == SOURCE_FAILURE_ALERT_THRESHOLD:
+            log.warning("[%s] SOURCE HEALTH ALERT — %d consecutive failures",
+                        sid, snap["consecutive_failures"])
+        return None
+
+    # Skip maintenance/error pages — do not update snapshot, do not alert.
+    if is_maintenance_page(text):
+        log.warning("[%s] maintenance/error page detected (%d chars) — skipping, snapshot unchanged",
+                    sid, len(text))
+        snap["consecutive_failures"] = snap.get("consecutive_failures", 0) + 1
+        snap["last_failure"] = now_iso()
+        snap["last_failure_reason"] = f"maintenance page ({len(text)} chars)"
+        snapshots[sid] = snap
+        return None
+
+    # Successful fetch — reset failure counter
+    snap["consecutive_failures"] = 0
+    h = content_hash(text)
+    prev_hash = snap.get("hash")
+    prev_text = snap.get("text", "")
+    snap.update({"hash": h, "text": text[:8000], "checked_at": now_iso()})
+    snapshots[sid] = snap
+
+    if prev_hash is None:
+        log.info("[%s] baseline established (%d chars)", sid, len(text))
+        return None
+    if prev_hash == h:
+        log.info("[%s] no change", sid)
+        return None
+
+    # Rate-pattern guard: suppress if only layout/nav changed, not actual rates
+    old_rates = set(extract_rates(prev_text))
+    new_rates = set(extract_rates(text))
+    if old_rates and new_rates and old_rates == new_rates:
+        log.info("[%s] hash changed but rate patterns identical %s — layout noise, skipping", sid, old_rates)
+        return None
+
+    category = classify_category(text, source["category"] if source["category"] != "regulatory" else None)
+    cnp      = classify_cnp(text, source["cnp"])
+    trigger  = classify_trigger(text)
+    old_val, new_val = diff_rates(prev_text, text)
+    snippet_match = RATE_PATTERN.search(text)
+    new_snippet = text[max(0, snippet_match.start()-120):snippet_match.start()+160] if snippet_match else text[:280]
+
+    change = {
+        "id": f"chg_{sid}_{int(datetime.now().timestamp())}",
+        "market": source["market"], "network": source["network"],
+        "category": category, "cnp": cnp,
+        "fee_type": _best_label(text, FEE_TYPE_KEYWORDS) or category,
+        "card_type": _best_label(text, CARD_TYPE_KEYWORDS) or "unspecified",
+        "verticals": _best_label(text, VERTICAL_KEYWORDS, multi=True),
+        "title": f"{source['name']} updated",
+        "summary": (f"Content change detected on {source['name']}. "
+                    f"{'Rate values changed.' if old_val else 'Review source — no specific rate pattern extracted.'}"),
+        "old_value": old_val, "new_value": new_val,
+        "trigger": trigger, "effective_date": None, "detected_at": now_iso(),
+        "source_name": source["name"], "source_url": source["url"],
+        "old_snippet": prev_text[:280],
+        "new_snippet": new_snippet, "reviewed": False, "auto_detected": True,
+        "impact_analysis": None,  # populated below if Gemini key is available
+    }
+
+    # Item 12 — generate impact analysis via Gemini and store permanently
+    intel = FLYWIRE_INTEL.get((source["market"], category), DEFAULT_INTEL)
+    impact = generate_impact_analysis(change, intel)
+    if impact:
+        change["impact_analysis"] = impact
+
+    # Deduplication: suppress Slack alert if same market+category within 24h
+    cutoff_24h = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    duplicate = any(
+        c.get("market") == change["market"]
+        and c.get("category") == change["category"]
+        and c.get("detected_at", "") >= cutoff_24h
+        and c.get("id") != change["id"]
+        for c in changes_store
+    )
+
+    changes_store.append(change)
+    log.info("[%s] CHANGE DETECTED — %s/%s/%s trigger=%s%s",
+             sid, change["market"], change["network"], category, trigger,
+             " (duplicate suppressed)" if duplicate else "")
+
+    if not duplicate:
+        send_change_alert(change)
+    else:
+        log.info("[%s] Slack alert suppressed — same market+category detected within 24h", sid)
+
+    return change
+
+
+# ── LIVE RATES ENGINE ─────────────────────────────────────────────────────
+def compute_live_rates(all_changes):
+    """
+    Derives the latest known rate per market/network/category from the change
+    log. The most recent entry with an extractable new_value percentage wins.
+    Stored in data/rates.json — read by the frontend to enrich the KB.
+    """
+    latest = {}  # key: "market|network|category" → best change entry
+    for c in all_changes:
+        if not c.get("new_value"):
+            continue
+        if not RATE_PATTERN.search(c["new_value"]):
+            continue
+        key = f"{c['market']}|{c['network']}|{c['category']}"
+        existing = latest.get(key)
+        if not existing or c["detected_at"] > existing["detected_at"]:
+            latest[key] = c
+
+    rates = {}
+    for key, c in latest.items():
+        market, network, category = key.split("|")
+        rates.setdefault(market, {}).setdefault(network, {})[category] = {
+            "value":        c["new_value"],
+            "previous":     c.get("old_value"),
+            "detected_at":  c["detected_at"],
+            "effective_date": c.get("effective_date"),
+            "source_name":  c["source_name"],
+            "source_url":   c["source_url"],
+            "cnp":          c.get("cnp", False),
+            "change_id":    c["id"],
         }
-      },
-      scales: {
-        x: { grid:{color:'rgba(0,0,0,0.03)'}, ticks:{font:{size:10},color:'#64748B',maxRotation:0} },
-        y: { grid:{color:'rgba(0,0,0,0.03)'}, ticks:{font:{size:10},color:'#64748B',
-             callback: v => isBar ? v : v.toFixed(2)+'%'}, suggestedMin:0 }
-      },
+
+    return {
+        "_meta": {
+            "computed_at":  now_iso(),
+            "description":  "Latest detected rates per market/network/category, "
+                            "extracted automatically from rule-changes.json. "
+                            "Only entries with extractable percentage values are included.",
+            "entry_count":  len(latest),
+        },
+        "rates": rates,
     }
-  });
-
-  // Legend — baselines first, then overlay note if any detected changes exist
-  if (legEl) {
-    const baseItems = datasets.map(d =>
-      `<div style="display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--text-muted)">
-        <div style="width:14px;height:${isBar?8:3}px;border-radius:2px;background:${d.color};flex-shrink:0"></div>
-        <span>${d.label}</span>
-      </div>`).join('');
-
-    const overlayNote = hasOverlays
-      ? `<div style="display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--text-muted);border-left:2px solid var(--border);padding-left:10px;margin-left:6px">
-          <div style="display:flex;gap:4px">
-            <div style="width:10px;height:10px;background:#DC2626;transform:rotate(45deg);flex-shrink:0"></div>
-            <div style="width:10px;height:10px;background:#16A34A;transform:rotate(45deg);flex-shrink:0"></div>
-          </div>
-          <span>Live detected change (red = increase, green = decrease)</span>
-        </div>`
-      : `<div style="font-size:10.5px;color:var(--text-faint);border-left:2px solid var(--border);padding-left:10px;margin-left:6px">No numeric rate changes detected yet — markers appear automatically when detected</div>`;
-
-    legEl.innerHTML = baseItems + overlayNote;
-  }
-}
 
 
-function renderEventTimeline() {
-  const el      = document.getElementById('evt-timeline');
-  const countEl = document.getElementById('evt-count');
-  if (!el) return;
+# ── FLYWIRE PREDICTION ENGINE ────────────────────────────────────────────
+def compute_predictions(all_changes, prev_predictions):
+    """
+    Generates full Flywire-specific prediction objects from change history.
+    Each prediction includes: corridor, business impact, recommended actions,
+    urgency, confidence, ETA, and evidence — all derived from the change log
+    plus the FLYWIRE_INTEL templates. Written to data/predictions.json.
+    """
+    prev_by_id = {p["id"]: p for p in prev_predictions}
+    predictions = []
 
-  // Built entirely from live CHANGES data — same source as Change Log.
-  // Trends and Change Log are always in sync automatically.
-  const now = new Date();
-  const cutoffMonths = trendPeriod === '3m' ? 3 : trendPeriod === '6m' ? 6
-                     : trendPeriod === '1y' ? 12 : trendPeriod === '2y' ? 24 : 999;
-  const cutoffDate = new Date(now.getFullYear(), now.getMonth() - cutoffMonths, 1);
+    # Group changes by market+category (network kept for context but not split)
+    groups = {}
+    for c in all_changes:
+        key = f"{c['market']}|{c['category']}"
+        groups.setdefault(key, []).append(c)
 
-  let events = CHANGES.filter(c => {
-    const d = new Date(c.detected_at || c.effective_date || '2024-01-01');
-    return d >= cutoffDate;
-  });
+    for key, entries in groups.items():
+        market, category = key.split("|")
+        entries_sorted = sorted(entries, key=lambda c: c["detected_at"])
+        latest = entries_sorted[-1]
 
-  if (trendMarket  !== 'all') events = events.filter(c => c.market === trendMarket);
-  if (trendNetwork !== 'all') events = events.filter(c =>
-    c.network === trendNetwork || c.network === 'Both' || c.network === 'Regulator');
+        intel = FLYWIRE_INTEL.get((market, category), DEFAULT_INTEL)
+        urgency_map = intel["urgency_map"]
 
-  events = [...events].sort((a, b) =>
-    new Date(b.detected_at || b.effective_date) - new Date(a.detected_at || a.effective_date));
+        # Determine status and derive urgency/confidence from trigger type
+        trigger      = latest.get("trigger", "internal_capture")
+        urgency, confidence = urgency_map.get(trigger, ("low", 20))
 
-  if (countEl) countEl.textContent = `${events.length} event${events.length===1?'':'s'}`;
+        # Detect open consultation (consultation exists but no subsequent regulatory_order)
+        has_consultation = any(e["trigger"] == "government_consultation" for e in entries_sorted)
+        has_resolution   = any(e["trigger"] == "regulatory_order" for e in entries_sorted)
+        consult_after_resolution = False
+        if has_consultation and has_resolution:
+            last_consult = max(e["detected_at"] for e in entries_sorted if e["trigger"] == "government_consultation")
+            last_order   = max(e["detected_at"] for e in entries_sorted if e["trigger"] == "regulatory_order")
+            consult_after_resolution = last_consult > last_order
 
-  if (!events.length) {
-    el.innerHTML = `<div class="empty"><div class="empty-icon">📅</div><p>No events match the current filters.<br>Try broadening the market, network, or period.</p></div>`;
-    return;
-  }
+        if trigger == "regulatory_order":
+            status = "confirmed"
+        elif trigger == "government_consultation" or (has_consultation and not has_resolution) or consult_after_resolution:
+            status = "open_consultation"
+        else:
+            status = "monitoring"
 
-  const triggerColor = {
-    regulatory_order:      'var(--red)',
-    network_policy_update: 'var(--amber)',
-    government_consultation:'var(--blue)',
-    scheme_review:         'var(--teal)',
-    internal_capture:      'var(--text-faint)',
-  };
-  const triggerBg = {
-    regulatory_order:      'var(--red-bg)',
-    network_policy_update: 'var(--amber-bg)',
-    government_consultation:'var(--blue-bg)',
-    scheme_review:         'var(--teal-light)',
-    internal_capture:      'var(--bg-soft)',
-  };
-  const triggerLabel = {
-    regulatory_order:      '⚖️ Regulatory order',
-    network_policy_update: '📋 Network policy',
-    government_consultation:'💬 Consultation',
-    scheme_review:         '🔄 Scheme review',
-    internal_capture:      '📌 Captured',
-  };
-  const netClass = { Visa:'b-visa', Mastercard:'b-mc', Both:'b-both', Regulator:'b-both' };
+        # ETA: use effective_date of most recent regulatory_order, else "TBC"
+        orders = [e for e in entries_sorted if e["trigger"] == "regulatory_order" and e.get("effective_date")]
+        if orders:
+            eff = max(orders, key=lambda e: e["effective_date"])["effective_date"]
+            try:
+                dt_raw = datetime.fromisoformat(eff.replace("Z", "+00:00"))
+                eta_date = dt_raw if dt_raw.tzinfo else dt_raw.replace(tzinfo=timezone.utc)
+                days_until = (eta_date - datetime.now(timezone.utc)).days
+                if days_until > 0:
+                    eta = f"{eff[:10]} — {days_until} days away"
+                elif days_until > -60:
+                    eta = f"{eff[:10]} — recently effective"
+                else:
+                    eta = f"{eff[:10]} — in force"
+            except ValueError:
+                eta = eff[:10]
+        elif status == "open_consultation":
+            eta = "TBC — awaiting regulatory decision"
+        else:
+            eta = "TBC"
 
-  el.innerHTML = events.map(c => {
-    const trigger = c.trigger || 'internal_capture';
-    const color = triggerColor[trigger] || 'var(--border)';
-    const bg    = triggerBg[trigger]    || 'var(--bg-soft)';
-    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    const d = new Date(c.detected_at || c.effective_date || '2024-01-01');
-    const dateStr = months[d.getMonth()] + ' ' + d.getFullYear();
-    const isLive = c.auto_detected === true;
-    return `
-    <div style="display:flex;gap:12px;align-items:flex-start;padding:11px 14px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r2);margin-bottom:8px;border-left:3px solid ${color}">
-      <div style="min-width:64px;font-size:10px;font-weight:700;color:var(--text-faint);padding-top:2px;font-family:'JetBrains Mono',monospace">${dateStr}</div>
-      <div style="flex:1">
-        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:5px">
-          <span class="badge b-market">${c.market}</span>
-          <span class="badge ${netClass[c.network]||'b-both'}">${c.network}</span>
-          <span class="badge ${c.category==='surcharge'?'b-surcharge':'b-interchange'}">${c.category}</span>
-          ${c.cnp ? '<span class="badge b-cnp">CNP</span>' : ''}
-          <span class="badge" style="background:${bg};color:${color};border:1px solid ${color}33">${triggerLabel[trigger]||trigger}</span>
-          ${isLive ? '<span class="badge" style="background:var(--green-bg);color:var(--green);border:1px solid #BBF7D0">● live</span>' : '<span class="badge b-seed">seed</span>'}
-        </div>
-        <div style="font-size:12px;font-weight:600;color:var(--navy);margin-bottom:3px">${c.title}</div>
-        ${(c.old_value||c.new_value) ? `<div style="font-size:11px;color:var(--text-muted);margin-bottom:3px">${c.old_value||'—'} → <strong>${c.new_value||'—'}</strong></div>` : ''}
-        <a href="${c.source_url}" target="_blank" rel="noopener" style="font-size:10.5px;font-weight:600;color:var(--teal-dark)">${c.source_name} →</a>
-      </div>
-    </div>`;
-  }).join('');
-}
+        # Build evidence string from most recent 2 entries
+        evidence_entries = entries_sorted[-2:]
+        evidence = " → ".join(
+            f"{e['source_name']} ({e['detected_at'][:10]})" for e in evidence_entries
+        )
+        evidence_url = latest.get("source_url", "")
+
+        # Network: use the most common network across entries
+        networks = [e.get("network","Both") for e in entries_sorted]
+        network = max(set(networks), key=networks.count)
+
+        # Title: derive from most recent change
+        if latest.get("old_value") and latest.get("new_value"):
+            title = f"{market} {category}: {latest['old_value']} → {latest['new_value']}"
+        else:
+            title = latest.get("title", f"{market} {network} {category} regulatory activity")
+
+        # Item 10 — staleness flag: if status is open_consultation and the
+        # most recent evidence is more than 6 months old, flag it as
+        # potentially stale so a reviewer knows to verify the source is
+        # still the latest available information.
+        is_stale = False
+        if status == "open_consultation":
+            try:
+                last_dt_raw = datetime.fromisoformat(latest["detected_at"].replace("Z", "+00:00"))
+                last_dt = last_dt_raw if last_dt_raw.tzinfo else last_dt_raw.replace(tzinfo=timezone.utc)
+                is_stale = (datetime.now(timezone.utc) - last_dt).days > 180
+            except (ValueError, KeyError):
+                pass
+
+        pred_id = f"fw_{market.lower()}_{category.lower()}_{trigger[:4]}"
+        pred = {
+            "id":           pred_id,
+            "market":       market,
+            "network":      network,
+            "category":     category,
+            "status":       status,
+            "urgency":      urgency,
+            "confidence":   confidence,
+            "title":        title,
+            "eta":          eta,
+            "corridor":     intel["corridor"],
+            "impact":       intel["impact"],
+            "action":       intel["action"],
+            "evidence":     evidence,
+            "evidence_url": evidence_url,
+            "evidence_ids": [e["id"] for e in evidence_entries],
+            "computed_at":  now_iso(),
+            "is_stale":     is_stale,
+        }
+        predictions.append(pred)
+
+        # Slack alert only when urgency state changes (avoid spam)
+        prev = prev_by_id.get(pred_id, {})
+        if prev.get("urgency") != urgency or prev.get("status") != status:
+            send_prediction_alert(pred)
+            log.info("Prediction state change: %s → urgency=%s status=%s", pred_id, urgency, status)
+
+    # Sort: critical → high → medium → low
+    order = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+    predictions.sort(key=lambda p: order.get(p["urgency"], 9))
+    return predictions
 
 
-function renderTrends() {
-  buildRateChart();
-  renderEventTimeline();
-}
+# ── MAIN ─────────────────────────────────────────────────────────────────
+def main():
+    snapshots        = load_json(SNAPSHOTS_FILE,   {})
+    changes_data     = load_json(CHANGES_FILE,     {"_meta": {}, "changes": []})
+    predictions_data = load_json(PREDICTIONS_FILE, {"_meta": {}, "predictions": []})
 
+    changes_store = changes_data["changes"]
+    new_changes   = []
 
-// ── CHAT — grounded in local data, falls back to live web search ──
-// ── COMPREHENSIVE KNOWLEDGE BASE — exact rates as of Jun 2026 ────────
-// This is the ground-truth data powering local answers.
-// Every number here is verified and sourced. When Gemini is configured,
-// the entire KB is injected into the system prompt so answers are grounded
-// in real data, not hallucinated.
+    for source in SOURCES:
+        result = check_source(source, snapshots, changes_store)
+        if result:
+            new_changes.append(result)
 
-// ── STRUCTURED QUERY ENGINE — derives everything from rule-changes.json ──
-// Items 11, 13, 14: hardcoded CURRENT_RATES and RATE_ANSWERS removed entirely.
-// All rate answers and historical queries now come exclusively from CHANGES
-// (rule-changes.json) and LIVE_RATES (rates.json) — the single source of
-// truth. This means a rate answer is NEVER stale relative to detected data.
+    changes_data["_meta"]["last_updated"]    = now_iso()
+    changes_data["_meta"]["schema_version"]  = changes_data["_meta"].get("schema_version", 1)
+    changes_data["_meta"]["markets"]         = MARKETS
 
-const MARKET_CODES = ['US','UK','EU','AU','SG','CA','JP'];
-const MARKET_NAMES = { US:'United States', UK:'United Kingdom', EU:'European Union', AU:'Australia', SG:'Singapore', CA:'Canada', JP:'Japan' };
-const MARKET_FLAGS = { US:'🇺🇸', UK:'🇬🇧', EU:'🇪🇺', AU:'🇦🇺', SG:'🇸🇬', CA:'🇨🇦', JP:'🇯🇵' };
-const STOPWORDS = new Set(['the','and','are','was','were','for','with','what','which','this',
-  'that','has','have','had','not','but','you','your','our','can','will','when','who','why',
-  'how','did','does','about','any','all','out','get','got','from','into','more','most','some',
-  'than','then','them','they','their','there','here','where','been','being','also','just']);
+    # Compute live rates from full change history
+    rates_data = compute_live_rates(changes_store)
 
-// Parse a natural-language question into structured filters wherever possible.
-// This is item 13 — structured field-level filtering instead of pure keyword
-// search, so "Visa interchange changes in Canada since Jan 2024" becomes
-// {network:'Visa', category:'interchange', market:'CA', since:'2024-01-01'}
-function parseQueryFilters(query) {
-  const q = query.toLowerCase();
-  const filters = {};
+    # Compute Flywire-specific predictions
+    predictions = compute_predictions(changes_store, predictions_data.get("predictions", []))
+    predictions_data = {
+        "_meta": {
+            "computed_at": now_iso(),
+            "method":      "Flywire-specific rule-based engine — corridor/impact/action from FLYWIRE_INTEL templates, urgency/confidence/ETA derived from change log trigger types and effective dates",
+            "count":       len(predictions),
+        },
+        "predictions": predictions,
+    }
 
-  const market = MARKET_CODES.find(m => new RegExp('\\b' + m + '\\b', 'i').test(query)
-    || q.includes(MARKET_NAMES[m].toLowerCase()));
-  if (market) filters.market = market;
+    save_json(SNAPSHOTS_FILE,   snapshots)
+    save_json(CHANGES_FILE,     changes_data)
+    save_json(RATES_FILE,       rates_data)
+    save_json(PREDICTIONS_FILE, predictions_data)
 
-  if (/\bvisa\b/.test(q) && !/\bmastercard\b/.test(q)) filters.network = 'Visa';
-  else if (/\bmastercard\b/.test(q) && !/\bvisa\b/.test(q)) filters.network = 'Mastercard';
-
-  if (/\binterchange\b/.test(q) && !/\bsurcharg/.test(q)) filters.category = 'interchange';
-  else if (/\bsurcharg/.test(q) && !/\binterchange\b/.test(q)) filters.category = 'surcharge';
-
-  if (/\bcnp\b|card.not.present|card-not-present/.test(q)) filters.cnp = true;
-
-  // Date range: "since January 2024", "since 2024", "after 2025"
-  const sinceMatch = q.match(/(?:since|after|from)\s+(?:january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sep|october|oct|november|nov|december|dec)?\s*(\d{4})/i);
-  if (sinceMatch) filters.since = `${sinceMatch[1]}-01-01`;
-
-  return filters;
-}
-
-// Apply structured filters first, then fall back to keyword scoring for
-// anything not covered by a structured field — best of both approaches.
-function searchLocalData(query) {
-  const filters = parseQueryFilters(query);
-  const q = query.toLowerCase();
-  const terms = q.split(/\W+/).filter(t => t.length > 2 && !STOPWORDS.has(t) && !MARKET_CODES.includes(t.toUpperCase()));
-
-  let candidates = CHANGES;
-
-  // Structured filters narrow the candidate set precisely
-  if (filters.market)   candidates = candidates.filter(c => c.market === filters.market);
-  if (filters.network)  candidates = candidates.filter(c => c.network === filters.network || c.network === 'Both');
-  if (filters.category) candidates = candidates.filter(c => c.category === filters.category);
-  if (filters.cnp)       candidates = candidates.filter(c => c.cnp === true);
-  if (filters.since)     candidates = candidates.filter(c => (c.detected_at || c.effective_date || '') >= filters.since);
-
-  // If structured filters already narrowed meaningfully, return them directly
-  // (sorted newest first) without further keyword filtering — this is the
-  // "show me all X" / "compare Y and Z" case from item 13.
-  const hasStructuredFilter = Object.keys(filters).length > 0;
-  if (hasStructuredFilter) {
-    // IMPORTANT: a structured filter that legitimately matches zero entries
-    // must return an empty array — NOT fall through to a broad keyword
-    // search across all markets. Returning unrelated entries here would be
-    // exactly the kind of silent inaccuracy this query engine exists to
-    // prevent (e.g. "UK surcharge changes" falling back to AU/US results
-    // just because UK has no surcharge entries — UK bans surcharging
-    // entirely, so zero results is the correct, honest answer).
-    return [...candidates]
-      .sort((a, b) => new Date(b.detected_at || b.effective_date) - new Date(a.detected_at || a.effective_date))
-      .slice(0, 8);
-  }
-
-  // Otherwise fall back to keyword relevance scoring across all changes
-  if (!terms.length) return [];
-  const scored = CHANGES.map(c => {
-    const haystack = `${c.network} ${c.category} ${c.title} ${c.summary} ${c.trigger}`.toLowerCase();
-    const matchedTerms = terms.filter(t => haystack.includes(t));
-    return { c, score: matchedTerms.length };
-  }).filter(s => s.score > 0);
-  scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, 5).map(s => s.c);
-}
-
-// Derive a plain-English current-rate answer directly from LIVE_RATES
-// (rates.json, computed by check_rules.py from the change log) — never
-// from a hardcoded string. If LIVE_RATES has nothing for a market/category,
-// this returns null and the caller falls through to the change-log search.
-function lookupRateAnswer(query) {
-  const filters = parseQueryFilters(query);
-  if (!filters.market) return null;
-
-  const mktRates = LIVE_RATES[filters.market];
-  if (!mktRates) return null;
-
-  const flag = MARKET_FLAGS[filters.market] || '';
-  const lines = [`${flag} **${MARKET_NAMES[filters.market]} — current rates (from tracked data):**`, ''];
-  let foundAny = false;
-
-  Object.entries(mktRates).forEach(([network, cats]) => {
-    Object.entries(cats).forEach(([cat, info]) => {
-      if (filters.category && cat !== filters.category) return;
-      if (filters.network && network !== filters.network && network !== 'Both') return;
-      foundAny = true;
-      lines.push(`**${network} ${cat}${info.cnp ? ' (CNP)' : ''}:** ${info.value}` +
-        (info.previous ? ` (was ${info.previous})` : '') +
-        ` — detected ${info.detected_at.slice(0,10)}`);
-    });
-  });
-
-  if (!foundAny) return null;
-  lines.push('', `_Source: tracked change log — verified, not estimated._`);
-  return {
-    text: lines.join('\n'),
-    sources: [{ label: `FlyScout tracked data — ${filters.market}`, url: '#' }]
-  };
-}
-
-const QUICK_QUESTIONS = [
-  "What is today's UK CNP interchange rate?",
-  "How does the AU surcharge ban affect Flywire?",
-  "What Visa interchange changes occurred in Canada since January 2024?",
-  "Compare Mastercard and Visa surcharge changes in the UK",
-  "Show all CNP-related changes in Australia",
-  "What are the latest changes that impact Flywire?",
-];
-
-function renderQuickQs() {
-  document.getElementById('qsug').innerHTML = QUICK_QUESTIONS.map(q =>
-    `<div class="qsug-item" onclick="askQ('${q.replace(/'/g,"\\'")}')">↗ ${q}</div>`).join('');
-}
-function askQ(q) { document.getElementById('chat-inp').value = q; sendChat(); }
-
-// ── UNIFIED CONTEXT BUILDER — all data injected into every Gemini call ──
-// Past (all tracked changes) + Present (live rates derived from changes) +
-// Future (all Flywire predictions) — one source of truth, every time.
-
-function buildRatesContext() {
-  if (!Object.keys(LIVE_RATES).length) {
-    return 'No live rates computed yet — rates.json is empty. Refer to SECTION 1 (tracked changes) for the most recent known values per market.';
-  }
-  return Object.entries(LIVE_RATES).map(([mkt, networks]) =>
-    `${MARKET_FLAGS[mkt]||''} ${MARKET_NAMES[mkt]||mkt}:\n` +
-    Object.entries(networks).map(([net, cats]) =>
-      Object.entries(cats).map(([cat, info]) =>
-        `  ${net} ${cat}${info.cnp?' (CNP)':''}: ${info.value}` +
-        `${info.previous ? ' (was '+info.previous+')' : ''} — detected ${info.detected_at.slice(0,10)}, source: ${info.source_name}`
-      ).join('\n')
-    ).join('\n')
-  ).join('\n\n');
-}
-
-function buildFullContext() {
-  const changesCtx = CHANGES.length
-    ? CHANGES.map(c =>
-        `[id:${c.id}] [${(c.detected_at||c.effective_date||'').slice(0,10)}] ${c.market}/${c.network}/${c.category}${c.cnp?' CNP':''}: ${c.title}\n` +
-        `  Summary: ${c.summary}\n` +
-        `  Change: ${c.old_value||'—'} → ${c.new_value||'—'}\n` +
-        `  Trigger: ${c.trigger} | Reviewed: ${c.reviewed?'yes':'no — auto-detected, unverified'} | Source: ${c.source_name} (${c.source_url})`
-      ).join('\n\n')
-    : 'No changes loaded yet.';
-
-  const ratesCtx = buildRatesContext();
-
-  const predsCtx = FLYWIRE_PREDICTIONS.map(p =>
-    `[${p.urgency.toUpperCase()}] ${p.market} — ${p.title}\n` +
-    `  ETA: ${p.eta} | Status: ${p.status} | Confidence: ${p.confidence}%${p.is_stale ? ' | ⚠ STALE — evidence >6mo old' : ''}\n` +
-    `  Corridor: ${p.corridor}\n` +
-    `  Impact: ${p.impact}\n` +
-    `  Actions: ${p.action}\n` +
-    `  Evidence: ${p.evidence} (${p.evidence_url})`
-  ).join('\n\n');
-
-  return `
-=== SECTION 1: TRACKED HISTORICAL CHANGES (${CHANGES.length} entries, Jan 2024 – present) ===
-Each entry has an [id:...] tag — cite this exact id when referencing a specific change.
-${changesCtx}
-
-=== SECTION 2: CURRENT RATES (derived live from Section 1 — never hand-typed) ===
-${ratesCtx}
-
-=== SECTION 3: FLYWIRE PREDICTIONS (${FLYWIRE_PREDICTIONS.length} active) ===
-${predsCtx}`;
-}
-
-async function callGeminiGrounded(query) {
-  const key = getGeminiKey();
-  if (!key) return null;
-
-  const systemPrompt = `You are FlyScout, the card network intelligence assistant for Flywire's Cards Network team.
-
-Flywire processes high-value cross-border CNP payments for education, healthcare, and travel across 7 markets: US, UK, EU, Australia, Singapore, Canada, Japan.
-
-CRITICAL GROUNDING RULES — these override anything you know from training:
-1. The data below (Sections 1-3) is the ONLY source of truth. It comes directly from rule-changes.json, the same file the dashboard and Slack alerts use.
-2. If you state a specific rate, percentage, or rule, you MUST cite the [id:...] tag of the entry it came from. If you cannot find an [id:...] to cite, do not state the number — say "not in our tracked data."
-3. NEVER use your training knowledge to state a specific interchange rate, surcharge cap, or rule — even if you are confident it is correct. Rates change constantly and your training data is not live. Only Sections 1-3 below are current.
-4. If an entry has "Reviewed: no — auto-detected, unverified", mention this caveat when citing it.
-5. For PAST questions (what changed, when): cite the exact [id:...] entry with its date.
-6. For PRESENT questions (what is the rate now): use Section 2, which is derived live from Section 1 — never approximate.
-7. For FUTURE questions (what's coming, what should we do): cite the specific prediction with confidence % and ETA. If is_stale is true, mention that the evidence may be outdated and should be re-verified.
-8. For comparison/historical queries spanning multiple entries (e.g. "all Visa changes in Canada since 2024"): list each matching [id:...] entry with its date and value — do not summarize away the specifics.
-9. If something is genuinely outside Sections 1-3, you may search the live web — but you MUST clearly prefix that part of the answer with "🌐 Live web search (not in our tracked data — verify before relying on this):"
-10. Format with bold for rates/dates, keep answers scannable on mobile.
-
-${buildFullContext()}`;
-
-  // MAINTENANCE NOTE: if this fails with "quota exceeded, limit:0" the model name
-  // is deprecated. Check https://ai.google.dev/gemini-api/docs/models and update
-  // BOTH this call and saveAndTestGeminiKey() — search this file for "generateContent".
-  try {
-    const resp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${'gemini-2.5-flash'}:generateContent?key=${key}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: 'user', parts: [{ text: query }] }],
-          tools: [{ google_search: {} }],
-          generationConfig: { maxOutputTokens: 1200 }
+    # Item 15 — source health summary. Surface any source that has failed
+    # SOURCE_FAILURE_ALERT_THRESHOLD or more times in a row, so a silent
+    # GitHub Actions success doesn't hide a source that's actually broken.
+    unhealthy = [
+        (sid, snap.get("consecutive_failures", 0), snap.get("last_failure_reason", "unknown"))
+        for sid, snap in snapshots.items()
+        if snap.get("consecutive_failures", 0) >= SOURCE_FAILURE_ALERT_THRESHOLD
+    ]
+    if unhealthy:
+        lines = "\n".join(f"  • {sid}: {fails} consecutive failures ({reason})" for sid, fails, reason in unhealthy)
+        log.warning("SOURCE HEALTH WARNING — %d source(s) unhealthy:\n%s", len(unhealthy), lines)
+        slack_post({
+            "text": f"⚠️ FlyScout source health warning — {len(unhealthy)} source(s) failing repeatedly",
+            "blocks": [
+                {"type": "header", "text": {"type": "plain_text", "text": f"⚠️ {len(unhealthy)} source(s) need attention"}},
+                {"type": "section", "text": {"type": "mrkdwn",
+                    "text": "\n".join(f"• *{sid}*: {fails} consecutive failures — {reason}" for sid, fails, reason in unhealthy)}},
+                {"type": "context", "elements": [{"type": "mrkdwn",
+                    "text": "These sources may have a dead URL, a network block, or an extended outage. Check check_rules.py SOURCES list."}]}
+            ]
         })
-      }
-    );
-    if (!resp.ok) {
-      const errData = await resp.json().catch(() => ({}));
-      throw new Error(errData?.error?.message || 'Gemini ' + resp.status);
-    }
-    const data = await resp.json();
-    const candidate = (data.candidates || [])[0];
-    const text = (candidate?.content?.parts || [])
-      .filter(p => p.text)
-      .map(p => p.text)
-      .join('') || '';
-    const groundingChunks = candidate?.groundingMetadata?.groundingChunks || [];
-    const webSources = groundingChunks.map(g => ({
-      label: g.web?.title || 'Web source', url: g.web?.uri || '#', web: true
-    }));
-    const allSources = [
-      { label: 'FlyScout tracked data (rule-changes.json)', url: '#', web: false },
-      ...webSources
-    ];
-    return { text, sources: allSources, usedWebSearch: webSources.length > 0 };
-  } catch (e) {
-    console.warn('Gemini call failed:', e.message);
-    return { error: e.message };
-  }
-}
 
-async function sendChat() {
-  const inp = document.getElementById('chat-inp');
-  const q = inp.value.trim();
-  if (!q) return;
-  inp.value = '';
-  addChatMsg('u', q);
-  const typingId = addTyping();
-
-  let result = null;
-  const hasVerifiedKey = getGeminiKey() && getGeminiKey() === getVerifiedKey();
-
-  if (hasVerifiedKey) {
-    // Gemini gets full unified context — past + present + future — every time
-    result = await callGeminiGrounded(q);
-    if (result && result.error) {
-      // Show error clearly so user knows why Gemini failed
-      removeTyping(typingId);
-      addChatMsg('ai',
-        `Gemini error: ${result.error}\n\nFalling back to local knowledge base — answers will still be accurate but less conversational.`,
-        [], false
-      );
-      result = null;
-      addTyping(); // re-add typing indicator for local fallback
-    }
-    if (result && !result.text) result = null;
-  }
-
-  // Local fallback — rate lookup first, then change log search
-  if (!result) {
-    result = lookupRateAnswer(q);
-  }
-
-  if (!result) {
-    const filters = parseQueryFilters(q);
-    const localMatches = searchLocalData(q);
-    const hasStructured = Object.keys(filters).length > 0;
-
-    if (localMatches.length) {
-      let txt = `From tracked change log (${localMatches.length} match${localMatches.length===1?'':'es'}):\n\n`;
-      localMatches.forEach(c => {
-        txt += `**${c.market} · ${c.network} · ${c.category}${c.cnp?' (CNP)':''}** — ${(c.detected_at||c.effective_date||'').slice(0,10)}${c.reviewed===false?' ⚠ unverified':''}\n${c.summary}`;
-        if (c.old_value || c.new_value) txt += `\n→ ${c.old_value||'—'} became **${c.new_value||'—'}**`;
-        txt += '\n\n';
-      });
-      const predMatches = FLYWIRE_PREDICTIONS.filter(p => {
-        const hay = `${p.market} ${p.network} ${p.title} ${p.impact} ${p.corridor}`.toLowerCase();
-        return q.toLowerCase().split(/\W+/).filter(t => t.length > 3).some(t => hay.includes(t));
-      });
-      if (predMatches.length) {
-        txt += `**Related predictions:**\n`;
-        predMatches.forEach(p => { txt += `• [${p.urgency.toUpperCase()}] ${p.title} — ${p.eta}\n`; });
-      }
-      result = { text: txt.trim(), sources: localMatches.map(c => ({ label: c.source_name, url: c.source_url })) };
-    } else if (hasStructured) {
-      // A real structured query (market/network/category/date) matched
-      // zero entries — report this honestly rather than guessing.
-      const filterDesc = Object.entries(filters).map(([k,v]) => `${k}=${v}`).join(', ');
-      result = {
-        text: `No tracked changes match that exact query (${filterDesc}).\n\nThis could mean: no such change has occurred since monitoring began, the rule genuinely doesn't apply in that market (e.g. UK and EU both ban surcharging entirely, so a "UK surcharge change" query correctly returns nothing), or it's outside the Jan 2024 tracking window.\n\nTry broadening the query, or check the Change Log tab directly for ${filters.market || 'all markets'}.`,
-        sources: []
-      };
-    }
-  }
-
-  if (!result) {
-    result = {
-      text: `I couldn't find a match in the knowledge base for that exact question.\n\nYou can ask me:\n**Rates:** "What is the UK CNP credit rate?" · "US Visa Signature rate?"\n**Rules:** "Where is surcharging allowed?" · "Is surcharging legal in the EU?"\n**History:** "What changed in Australia since 2024?" · "When did UK rates rise?"\n**Predictions:** "What should Flywire do about AU?" · "What is likely to change next?"\n**Impact:** "How does the AU surcharge ban affect Flywire?"\n\n${!hasVerifiedKey ? 'Tip: Add a Gemini API key in Settings for full AI-powered answers across all topics.' : ''}`,
-      sources: []
-    };
-  }
-
-  removeTyping(typingId);
-  addChatMsg('ai', result.text, result.sources, result.usedWebSearch);
-}
+    log.info("Run complete — %d source(s) checked, %d new change(s), %d rate(s) tracked, %d prediction(s), %d unhealthy source(s)",
+             len(SOURCES), len(new_changes), rates_data["_meta"]["entry_count"], len(predictions), len(unhealthy))
 
 
-
-function addChatMsg(role, text, sources, usedWeb) {
-  const body = document.getElementById('chat-body');
-  const d = document.createElement('div');
-  d.className = 'cmsg' + (role === 'u' ? ' u' : '');
-  const fmt = text.replace(/\n\n/g,'<br><br>').replace(/\n/g,'<br>').replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>');
-  let citesHtml = '';
-  if (sources && sources.length) {
-    citesHtml = '<div class="cite-row">' + sources.map(s =>
-      `<a href="${s.url}" target="_blank" class="cite-chip ${s.web?'web':''}">${s.web?'🌐':'📋'} ${s.label.slice(0,40)}</a>`
-    ).join('') + '</div>';
-  }
-  d.innerHTML = `<div class="cavt ${role}">${role==='u'?'You':'FS'}</div><div class="cbub">${fmt}${citesHtml}</div>`;
-  body.appendChild(d);
-  body.scrollTop = body.scrollHeight;
-}
-function addTyping() {
-  const body = document.getElementById('chat-body');
-  const id = 'ty' + Date.now();
-  const d = document.createElement('div');
-  d.className = 'cmsg'; d.id = id;
-  d.innerHTML = '<div class="cavt ai">FS</div><div class="cbub" style="color:var(--text-faint)">Thinking...</div>';
-  body.appendChild(d); body.scrollTop = body.scrollHeight;
-  return id;
-}
-function removeTyping(id) { const e = document.getElementById(id); if (e) e.remove(); }
-
-// ── LIVE PILL ─────────────────────────────────────────────────────
-function updateLivePill() {
-  const txt = document.getElementById('live-pill-txt');
-  if (CHANGES.length && CHANGES.some(c => c.auto_detected)) {
-    txt.textContent = 'Live · ' + CHANGES.filter(c=>c.auto_detected).length + ' auto-detected';
-  } else if (CHANGES.length) {
-    txt.textContent = 'Seed data — awaiting first scan';
-  } else {
-    txt.textContent = 'No data loaded';
-  }
-}
-
-// ── INIT ──────────────────────────────────────────────────────────
-function renderAll() {
-  renderDashboard();
-  renderChangeLog();
-  renderRateLines();
-  renderStripeSettings();
-  renderPredictions();
-  renderQuickQs();
-  updateLivePill();
-}
-
-loadKeyIntoUI();
-loadData();
-addChatMsg('ai', `Hi — I'm FlyScout. I track Visa &amp; Mastercard interchange and CNP surcharge rule changes across US, UK, EU, Australia, Singapore, Canada, and Japan.\n\nAsk me anything, and I'll search tracked data first — then the live web if needed.`);
-</script>
-</body>
-</html>
+if __name__ == "__main__":
+    main()
