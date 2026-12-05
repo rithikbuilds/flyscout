@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "computed_at": "2026-12-05T10:26:16.179375+00:00",
+    "computed_at": "2026-12-05T15:41:43.563913+00:00",
     "method": "Flywire-specific rule-based engine — corridor/impact/action from FLYWIRE_INTEL templates, urgency/confidence/ETA derived from change log trigger types and effective dates",
     "count": 10
   },
@@ -23,7 +23,7 @@
       "evidence_ids": [
         "seed_us_004"
       ],
-      "computed_at": "2026-12-05T10:26:16.179210+00:00",
+      "computed_at": "2026-12-05T15:41:43.563509+00:00",
       "is_stale": false
     },
     {
@@ -45,7 +45,7 @@
         "chg_clearly_global_1787021112",
         "chg_uk_psr_scheme_1796197484"
       ],
-      "computed_at": "2026-12-05T10:26:16.179248+00:00",
+      "computed_at": "2026-12-05T15:41:43.563592+00:00",
       "is_stale": false
     },
     {
@@ -67,7 +67,7 @@
         "chg_au_rba_1793956029",
         "chg_au_rba_1795082641"
       ],
-      "computed_at": "2026-12-05T10:26:16.179289+00:00",
+      "computed_at": "2026-12-05T15:41:43.563713+00:00",
       "is_stale": false
     },
     {
@@ -88,7 +88,7 @@
       "evidence_ids": [
         "seed_known_au_debit_cnp"
       ],
-      "computed_at": "2026-12-05T10:26:16.179368+00:00",
+      "computed_at": "2026-12-05T15:41:43.563899+00:00",
       "is_stale": false
     },
     {
@@ -110,7 +110,7 @@
         "chg_cb911_mc_1796410330",
         "chg_cb911_mc_1796466369"
       ],
-      "computed_at": "2026-12-05T10:26:16.179192+00:00",
+      "computed_at": "2026-12-05T15:41:43.563469+00:00",
       "is_stale": false
     },
     {
@@ -132,13 +132,13 @@
         "chg_eu_eba_1789048483",
         "chg_eu_eba_1789134891"
       ],
-      "computed_at": "2026-12-05T10:26:16.179265+00:00",
+      "computed_at": "2026-12-05T15:41:43.563632+00:00",
       "is_stale": false
     },
     {
       "id": "fw_ca_surcharge_netw",
       "market": "CA",
-      "network": "Visa",
+      "network": "Both",
       "category": "surcharge",
       "status": "monitoring",
       "urgency": "medium",
@@ -154,7 +154,7 @@
         "seed_ca_001",
         "seed_ca_002"
       ],
-      "computed_at": "2026-12-05T10:26:16.179298+00:00",
+      "computed_at": "2026-12-05T15:41:43.563734+00:00",
       "is_stale": false
     },
     {
@@ -176,7 +176,7 @@
         "chg_ca_govt_ic_1784263805",
         "chg_ca_govt_ic_1791912473"
       ],
-      "computed_at": "2026-12-05T10:26:16.179309+00:00",
+      "computed_at": "2026-12-05T15:41:43.563755+00:00",
       "is_stale": false
     },
     {
@@ -197,7 +197,7 @@
       "evidence_ids": [
         "seed_sg_001"
       ],
-      "computed_at": "2026-12-05T10:26:16.179317+00:00",
+      "computed_at": "2026-12-05T15:41:43.563775+00:00",
       "is_stale": true
     },
     {
@@ -219,7 +219,7 @@
         "chg_jp_fsa_1796037677",
         "chg_jp_fsa_1796376834"
       ],
-      "computed_at": "2026-12-05T10:26:16.179359+00:00",
+      "computed_at": "2026-12-05T15:41:43.563873+00:00",
       "is_stale": false
     }
   ]
