@@ -1450,7 +1450,7 @@ function renderPredictions() {
           <span style="font-weight:700">Evidence:</span> ${p.evidence}
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
-          <span style="font-size:10px;color:var(--text-faint)">Confidence: <strong style="color:var(--text)">${p.confidence}%</strong></span>
+          <span style="font-size:10px;color:var(--text-faint)" title="Based on how firm the source is: a final regulatory order is strong; a consultation or tracker note is weaker">Evidence: <strong style="color:var(--text)">${p.confidence>=80?'Strong':p.confidence>=50?'Moderate':'Early signal'}</strong></span>${p.is_stale?' <span class="badge b-upcoming" title="Latest evidence is more than 6 months old">⚠ verify — evidence over 6 months old</span>':''}
           <a href="${p.evidence_url}" target="_blank" rel="noopener" style="font-size:10px;font-weight:600;color:var(--teal-dark)">View source →</a>
         </div>
       </div>

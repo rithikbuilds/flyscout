@@ -855,6 +855,11 @@ def compute_predictions(all_changes, prev_predictions):
     # Group changes by market+category (network kept for context but not split)
     groups = {}
     for c in all_changes:
+        # Page-change alerts (auto-detected, no before/after value) say a page moved,
+        # not what changed. They must not become the headline of a prediction.
+        if c.get("auto_detected") and (not c.get("old_value") or not c.get("new_value")
+                                       or c.get("old_value") == c.get("new_value")):
+            continue
         key = f"{c['market']}|{c['category']}"
         groups.setdefault(key, []).append(c)
 

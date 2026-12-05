@@ -1,10 +1,54 @@
 {
   "_meta": {
-    "computed_at": "2026-12-05T15:41:43.563913+00:00",
+    "computed_at": "2026-12-05T15:59:29.497330+00:00",
     "method": "Flywire-specific rule-based engine — corridor/impact/action from FLYWIRE_INTEL templates, urgency/confidence/ETA derived from change log trigger types and effective dates",
     "count": 10
   },
   "predictions": [
+    {
+      "id": "fw_au_surcharge_regu",
+      "market": "AU",
+      "network": "Both",
+      "category": "surcharge",
+      "status": "confirmed",
+      "urgency": "critical",
+      "confidence": 100,
+      "title": "AU surcharge: Surcharging permitted (cost-of-acceptance); no foreign-card cap → Surcharging banned from 1 Oct 2026; domestic interchange caps cut; foreign-card cap from 1 Apr 2027",
+      "eta": "2026-03-31 — in force",
+      "corridor": "International students → AU universities (Visa/MC CNP)",
+      "impact": "Flywire cannot pass card acceptance costs to payers at AU institutions via surcharge from 1 Oct 2026 (RBA final decision). Domestic interchange caps also cut from same date. Foreign-card interchange cap follows 1 Apr 2027 (cost saving for international student home-country cards).",
+      "action": "1. Audit all AU merchant agreements — identify where Flywire currently passes surcharges.\n2. Model AU card acceptance costs under new lower interchange caps.\n3. Decide: absorb into spread, increase base pricing, or negotiate acquirer rate reduction.\n4. Notify AU institutional clients of any pricing changes before 1 Oct 2026.",
+      "evidence": "No surcharging clarity until 2026 — SmartCompany (effective 2025-10-24) → RBA Conclusions Paper — Merchant Card Payment Costs and Surcharging (effective 2026-03-31)",
+      "evidence_url": "https://www.rba.gov.au/media-releases/2026/mr-26-10.html",
+      "evidence_ids": [
+        "seed_au_003",
+        "seed_au_004"
+      ],
+      "computed_at": "2026-12-05T15:59:29.496883+00:00",
+      "is_stale": false
+    },
+    {
+      "id": "fw_us_interchange_regu",
+      "market": "US",
+      "network": "Both",
+      "category": "interchange",
+      "status": "confirmed",
+      "urgency": "high",
+      "confidence": 80,
+      "title": "US interchange: Regulation II cap: 21¢ + 5bps + 1¢ fraud adj (legally settled) → Vacated by court order — stayed pending Eighth Circuit appeal (cap remains in effect)",
+      "eta": "2025-08-06 — in force",
+      "corridor": "US domestic payments — education, healthcare, travel (Visa/MC CNP)",
+      "impact": "US has the highest CNP credit interchange globally (2.30–2.40% Visa Signature/Infinite). Reg II debit cap vacated by court (Aug 2025, stayed pending 8th Circuit appeal) — if upheld, US debit costs could rise 2–4x from current 21¢+5bps. Antitrust settlement caps qualifying consumer credit at 125bps from Mar 2025.",
+      "action": "1. Identify what percentage of US volume is domestic debit — model 2x/4x cost scenarios.\n2. Verify whether Flywire's US institutional clients qualify for the 125bps antitrust cap.\n3. Monitor Eighth Circuit case docket — ruling timing determines urgency of debit cost action.\n4. Ensure US acquirer contracts allow interchange pass-through adjustment.",
+      "evidence": "Visa Interchange Rates — Merchant Cost Consulting (effective 2025-01-01) → District Court Vacates Regulation II — Cooley (effective 2025-08-06)",
+      "evidence_url": "https://www.cooley.com/news/insight/2025/2025-08-15-district-court-vacates-regulation-iis-debit-card-interchange-fee-standard",
+      "evidence_ids": [
+        "seed_us_003",
+        "seed_us_006"
+      ],
+      "computed_at": "2026-12-05T15:59:29.496325+00:00",
+      "is_stale": false
+    },
     {
       "id": "fw_us_surcharge_regu",
       "market": "US",
@@ -23,7 +67,7 @@
       "evidence_ids": [
         "seed_us_004"
       ],
-      "computed_at": "2026-12-05T15:41:43.563509+00:00",
+      "computed_at": "2026-12-05T15:59:29.496777+00:00",
       "is_stale": false
     },
     {
@@ -34,41 +78,19 @@
       "status": "open_consultation",
       "urgency": "high",
       "confidence": 55,
-      "title": "UK PSR — Card Scheme and Processing Fees Market Review updated",
+      "title": "UK PSR publishes market review into card-acquiring services",
       "eta": "TBC — awaiting regulatory decision",
       "corridor": "EU-issued cards → UK university merchants (CNP)",
       "impact": "Post-Brexit: EU-issued cards at UK merchants cost up to 1.50% credit / 1.20% debit CNP (was 0.30%/0.20% under EU IFR). Surcharging banned in UK (Consumer Rights Act 2018) so Flywire/institution absorbs the full cross-border cost. PSR market review may re-cap toward 0.30% — a 120bps saving on EU student flows to UK universities.",
       "action": "1. Quantify total EU-issued card CNP volume at UK merchants over last 12 months.\n2. Model the margin impact of a 0.30% re-cap scenario vs current 1.50%.\n3. Track PSR card-acquiring market review — submit response if consultation opens.\n4. Avoid locking UK institutional pricing contracts beyond Q2 2026 without a PSR review clause.",
-      "evidence": "Future of Interchange Fees — Clearly Payments (multi-market) (detected 2026-08-18) → UK PSR — Card Scheme and Processing Fees Market Review (detected 2026-12-02)",
-      "evidence_url": "https://www.psr.org.uk/our-work/market-reviews/market-review-into-card-scheme-and-processing-fees/",
+      "evidence": "The Future of Interchange Fees: 2026 — Clearly Payments (effective 2021-10-01) → UK Payment Systems Regulator — Card Acquiring Market Review (effective 2024-03-01)",
+      "evidence_url": "https://www.psr.org.uk/our-work/card-acquiring/",
       "evidence_ids": [
-        "chg_clearly_global_1787021112",
-        "chg_uk_psr_scheme_1796197484"
+        "seed_uk_001",
+        "seed_uk_002"
       ],
-      "computed_at": "2026-12-05T15:41:43.563592+00:00",
-      "is_stale": false
-    },
-    {
-      "id": "fw_au_surcharge_gove",
-      "market": "AU",
-      "network": "Regulator",
-      "category": "surcharge",
-      "status": "open_consultation",
-      "urgency": "high",
-      "confidence": 65,
-      "title": "RBA — Media Releases (Payments) updated",
-      "eta": "2026-03-31 — in force",
-      "corridor": "International students → AU universities (Visa/MC CNP)",
-      "impact": "Flywire cannot pass card acceptance costs to payers at AU institutions via surcharge from 1 Oct 2026 (RBA final decision). Domestic interchange caps also cut from same date. Foreign-card interchange cap follows 1 Apr 2027 (cost saving for international student home-country cards).",
-      "action": "1. Audit all AU merchant agreements — identify where Flywire currently passes surcharges.\n2. Model AU card acceptance costs under new lower interchange caps.\n3. Decide: absorb into spread, increase base pricing, or negotiate acquirer rate reduction.\n4. Notify AU institutional clients of any pricing changes before 1 Oct 2026.",
-      "evidence": "RBA — Media Releases (Payments) (detected 2026-11-06) → RBA — Media Releases (Payments) (detected 2026-11-19)",
-      "evidence_url": "https://www.rba.gov.au/media-releases/",
-      "evidence_ids": [
-        "chg_au_rba_1793956029",
-        "chg_au_rba_1795082641"
-      ],
-      "computed_at": "2026-12-05T15:41:43.563713+00:00",
-      "is_stale": false
+      "computed_at": "2026-12-05T15:59:29.496814+00:00",
+      "is_stale": true
     },
     {
       "id": "fw_au_interchange_regu",
@@ -88,51 +110,29 @@
       "evidence_ids": [
         "seed_known_au_debit_cnp"
       ],
-      "computed_at": "2026-12-05T15:41:43.563899+00:00",
-      "is_stale": false
-    },
-    {
-      "id": "fw_us_interchange_netw",
-      "market": "US",
-      "network": "Mastercard",
-      "category": "interchange",
-      "status": "monitoring",
-      "urgency": "medium",
-      "confidence": 60,
-      "title": "Mastercard Interchange Fees 2026 — Chargebacks911 updated",
-      "eta": "2025-08-06 — in force",
-      "corridor": "US domestic payments — education, healthcare, travel (Visa/MC CNP)",
-      "impact": "US has the highest CNP credit interchange globally (2.30–2.40% Visa Signature/Infinite). Reg II debit cap vacated by court (Aug 2025, stayed pending 8th Circuit appeal) — if upheld, US debit costs could rise 2–4x from current 21¢+5bps. Antitrust settlement caps qualifying consumer credit at 125bps from Mar 2025.",
-      "action": "1. Identify what percentage of US volume is domestic debit — model 2x/4x cost scenarios.\n2. Verify whether Flywire's US institutional clients qualify for the 125bps antitrust cap.\n3. Monitor Eighth Circuit case docket — ruling timing determines urgency of debit cost action.\n4. Ensure US acquirer contracts allow interchange pass-through adjustment.",
-      "evidence": "Mastercard Interchange Fees 2026 — Chargebacks911 (detected 2026-12-04) → Mastercard Interchange Fees 2026 — Chargebacks911 (detected 2026-12-05)",
-      "evidence_url": "https://chargebacks911.com/mastercard-interchange-fees/",
-      "evidence_ids": [
-        "chg_cb911_mc_1796410330",
-        "chg_cb911_mc_1796466369"
-      ],
-      "computed_at": "2026-12-05T15:41:43.563469+00:00",
+      "computed_at": "2026-12-05T15:59:29.497315+00:00",
       "is_stale": false
     },
     {
       "id": "fw_eu_interchange_regu",
       "market": "EU",
-      "network": "Regulator",
+      "network": "Both",
       "category": "interchange",
       "status": "confirmed",
       "urgency": "medium",
       "confidence": 70,
-      "title": "EBA — Payment Services & IFR Regulation updated",
+      "title": "EU interchange: Caps due to expire November 2024 → Extended to November 2029: 0.20% debit / 0.30% credit (physical); 1.15% debit / 1.50% credit (CNP)",
       "eta": "2024-07-08 — in force",
       "corridor": "EU domestic and cross-border CNP — education and healthcare",
       "impact": "EU IFR caps consumer credit CNP at 0.30% (cheapest market globally for Flywire). Non-EEA cards (e.g. US/AU student paying EU university) cost 1.50% credit CNP — capped until Nov 2029 by voluntary Visa/MC commitment (confirmed Jul 2024).",
       "action": "1. Low urgency — EU caps stable and extended to 2029.\n2. Ensure EU acquirer contracts correctly apply IFR rates to consumer cards.\n3. Flag commercial/corporate card volumes — these are NOT covered by IFR caps.\n4. Monitor EU Parliament for proposed IFR debit cap reduction (0.20%→0.15%).",
-      "evidence": "EBA — Payment Services & IFR Regulation (detected 2026-09-10) → EBA — Payment Services & IFR Regulation (detected 2026-09-11)",
-      "evidence_url": "https://www.eba.europa.eu/regulation-and-policy/payment-services-and-electronic-money",
+      "evidence": "EU Interchange Fee Regulation (EU) 2015/751 (effective 2015-12-09) → Visa and Mastercard extend fee caps on non-EU cards until 2029 — FStech (effective 2024-07-08)",
+      "evidence_url": "https://www.fstech.co.uk/fst/Visa_Mastercard_Extend_Fee_Caps_EEA.php",
       "evidence_ids": [
-        "chg_eu_eba_1789048483",
-        "chg_eu_eba_1789134891"
+        "seed_eu_001",
+        "seed_eu_002"
       ],
-      "computed_at": "2026-12-05T15:41:43.563632+00:00",
+      "computed_at": "2026-12-05T15:59:29.496841+00:00",
       "is_stale": false
     },
     {
@@ -154,29 +154,51 @@
         "seed_ca_001",
         "seed_ca_002"
       ],
-      "computed_at": "2026-12-05T15:41:43.563734+00:00",
+      "computed_at": "2026-12-05T15:59:29.497090+00:00",
       "is_stale": false
     },
     {
-      "id": "fw_ca_interchange_inte",
+      "id": "fw_ca_interchange_netw",
       "market": "CA",
-      "network": "Both",
+      "network": "Visa",
       "category": "interchange",
       "status": "monitoring",
-      "urgency": "low",
-      "confidence": 20,
-      "title": "FCAC — Annual Report & Payment Card News updated",
+      "urgency": "medium",
+      "confidence": 55,
+      "title": "CA interchange: 0.65% → 0.50%",
       "eta": "TBC",
       "corridor": "CA domestic CNP — education payments",
       "impact": "SMB interchange relief targets ~0.95% average effective credit interchange for eligible merchants. Visa SMB credit 1.35%, debit 0.50% (from Mar 2025). Flywire's CA institutional clients may qualify for SMB rates.",
       "action": "1. Confirm which CA institutions qualify for Visa/MC SMB interchange rates.\n2. Update CA pricing models to reflect Mar 2025 rate reduction (1.40%→1.35% credit).\n3. Flag for annual CA pricing review.",
-      "evidence": "FCAC — Annual Report & Payment Card News (detected 2026-07-17) → FCAC — Annual Report & Payment Card News (detected 2026-10-13)",
-      "evidence_url": "https://www.canada.ca/en/financial-consumer-agency/corporate/planning/annual-reports.html",
+      "evidence": "The Future of Interchange Fees: 2026 — Clearly Payments (effective 2025-03-01) → The Future of Interchange Fees: 2026 — Clearly Payments (effective 2025-03-01)",
+      "evidence_url": "https://www.clearlypayments.com/blog/the-future-of-interchange-fees-2026-and-beyond/",
       "evidence_ids": [
-        "chg_ca_govt_ic_1784263805",
-        "chg_ca_govt_ic_1791912473"
+        "seed_known_ca_smb_credit",
+        "seed_known_ca_smb_debit"
       ],
-      "computed_at": "2026-12-05T15:41:43.563755+00:00",
+      "computed_at": "2026-12-05T15:59:29.497122+00:00",
+      "is_stale": false
+    },
+    {
+      "id": "fw_jp_interchange_netw",
+      "market": "JP",
+      "network": "Both",
+      "category": "interchange",
+      "status": "monitoring",
+      "urgency": "medium",
+      "confidence": 50,
+      "title": "JP interchange: 1.10% contactless NFC → 0.90% contactless NFC / 0.75% QR-code (new tier)",
+      "eta": "2022-09-01 — in force",
+      "corridor": "JP domestic CNP — education payments",
+      "impact": "Japan debit restructured Nov 2024: contactless NFC 0.90%, new QR tier 0.75%. JFTC/METI interchange disclosure requirement in force since Sep 2022. Cashless ratio reached 42.8% in 2024 (exceeded 40% target).",
+      "action": "1. Update JP pricing models to reflect Nov 2024 debit restructuring.\n2. Monitor METI cashless policy for any further rate mandates.\n3. Low urgency — no further Visa/MC JP rule changes confirmed since Jan 2024.",
+      "evidence": "Payments Regulation in Asia — CMSPI (effective 2022-09-01) → Payments Regulation in Asia — CMSPI (effective 2024-11-01)",
+      "evidence_url": "https://cmspi.com/app/uploads/2024/08/Payments-Regulation-in-Asia-CMSPI-Whitepaper-Exec-Summary-1.pdf",
+      "evidence_ids": [
+        "seed_jp_001",
+        "seed_known_jp_debit"
+      ],
+      "computed_at": "2026-12-05T15:59:29.497240+00:00",
       "is_stale": false
     },
     {
@@ -197,30 +219,8 @@
       "evidence_ids": [
         "seed_sg_001"
       ],
-      "computed_at": "2026-12-05T15:41:43.563775+00:00",
+      "computed_at": "2026-12-05T15:59:29.497218+00:00",
       "is_stale": true
-    },
-    {
-      "id": "fw_jp_interchange_gove",
-      "market": "JP",
-      "network": "Regulator",
-      "category": "interchange",
-      "status": "open_consultation",
-      "urgency": "low",
-      "confidence": 25,
-      "title": "Japan FSA — Recent Releases (incl. Payment Services) updated",
-      "eta": "2022-09-01 — in force",
-      "corridor": "JP domestic CNP — education payments",
-      "impact": "Japan debit restructured Nov 2024: contactless NFC 0.90%, new QR tier 0.75%. JFTC/METI interchange disclosure requirement in force since Sep 2022. Cashless ratio reached 42.8% in 2024 (exceeded 40% target).",
-      "action": "1. Update JP pricing models to reflect Nov 2024 debit restructuring.\n2. Monitor METI cashless policy for any further rate mandates.\n3. Low urgency — no further Visa/MC JP rule changes confirmed since Jan 2024.",
-      "evidence": "Japan FSA — Recent Releases (incl. Payment Services) (detected 2026-11-30) → Japan FSA — Recent Releases (incl. Payment Services) (detected 2026-12-04)",
-      "evidence_url": "https://www.fsa.go.jp/en/recent.html",
-      "evidence_ids": [
-        "chg_jp_fsa_1796037677",
-        "chg_jp_fsa_1796376834"
-      ],
-      "computed_at": "2026-12-05T15:41:43.563873+00:00",
-      "is_stale": false
     }
   ]
 }
