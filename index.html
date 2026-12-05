@@ -141,6 +141,19 @@ a:hover{text-decoration:underline}
 
 .filter-label{font-size:10px;font-weight:800;color:var(--text-faint);text-transform:uppercase;letter-spacing:.08em;min-width:52px;flex-shrink:0;padding-top:6px}
 
+.b-scheme{background:#F3E8FF;color:#6B21A8;border:1px solid #D8B4FE}
+.b-vert{background:#ECFEFF;color:#0E7490;border:1px solid #A5F3FC}
+.b-card{background:#F1F5F9;color:#334155;border:1px solid #CBD5E1}
+.b-upcoming{background:#FEF3C7;color:#92400E;border:1px solid #FCD34D}
+.b-stripe{background:#EEF2FF;color:#3730A3;border:1px solid #C7D2FE}
+.fsel{padding:6px 9px;border:1px solid var(--border);border-radius:7px;font-size:12px;background:#fff;color:var(--text)}
+.fsearch{padding:6px 10px;border:1px solid var(--border);border-radius:7px;font-size:12px;min-width:200px}
+.flab{font-size:10px;font-weight:800;color:var(--text-faint);text-transform:uppercase;letter-spacing:.08em}
+.rl-table{width:100%;border-collapse:collapse;font-size:12px;background:#fff;border:1px solid var(--border);border-radius:8px}
+.rl-table th{text-align:left;padding:8px 10px;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-faint);border-bottom:1px solid var(--border)}
+.rl-table td{padding:7px 10px;border-bottom:1px solid var(--border-soft);vertical-align:top}
+.rl-up{color:#B91C1C;font-weight:700}.rl-down{color:#15803D;font-weight:700}
+#fs-error{display:none;background:#FEF2F2;color:#991B1B;padding:8px 14px;font-size:12px;border-bottom:1px solid #FECACA}
 @media(max-width:800px){
   .stats{grid-template-columns:1fr 1fr}
   .bd-grid{grid-template-columns:1fr}
@@ -157,12 +170,15 @@ a:hover{text-decoration:underline}
 </style>
 </head>
 <body>
+<div id="fs-error"></div>
+<script>window.addEventListener('error',function(e){var b=document.getElementById('fs-error');if(b){b.style.display='block';b.textContent='Something went wrong: '+e.message;}});</script>
 
 <header class="topbar">
   <div class="brand"><div class="brand-icon">⬡</div><span>FlyScout</span></div>
   <nav class="nav">
     <div class="nav-item active" onclick="showView('dashboard',this)">Dashboard</div>
     <div class="nav-item" onclick="showView('changelog',this)">Change Log</div>
+    <div class="nav-item" onclick="showView('ratelines',this)">Rate Lines</div>
     <div class="nav-item" onclick="showView('trends',this)">Trends</div>
     <div class="nav-item" onclick="showView('predictions',this)">Predictions</div>
     <div class="nav-item" onclick="showView('chat',this)">Ask FlyScout</div>
@@ -200,7 +216,18 @@ a:hover{text-decoration:underline}
     <div class="page-title">Change Log</div>
     <div class="page-sub">Every detected rule change, since Jan 2024 — newest first</div>
     <div class="fbar" id="cl-filters"></div>
+    <div class="fbar" id="cl-filters2"></div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px" id="cl-count"></div>
     <div id="cl-list"></div>
+  </div>
+
+  <!-- RATE LINES (Stripe network cost lines: old vs new) -->
+  <div class="view" id="view-ratelines">
+    <div class="page-title">Rate Lines</div>
+    <div class="page-sub">Individual interchange and scheme-fee lines, old vs new, with change in basis points</div>
+    <div class="fbar" id="rl-filters"></div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px" id="rl-count"></div>
+    <div id="rl-list"></div>
   </div>
 
   <!-- TRENDS / RATE HISTORY -->
@@ -296,6 +323,14 @@ a:hover{text-decoration:underline}
       <div class="s-status" id="gemini-key-status">Not configured — chat uses local keyword search only</div>
       <div class="s-note">Get a free key at <a href="https://aistudio.google.com" target="_blank">aistudio.google.com</a>. Stored only in your browser. Clicking "Save &amp; Test" makes one real request to Gemini to confirm the key actually works before marking it as configured — typing alone doesn't count.</div>
     </div>
+    <div class="settings-card" style="max-width:720px">
+      <div class="s-label">Stripe / Fiserv network cost data (private)</div>
+      <div style="font-size:12.5px;color:var(--text-muted);line-height:1.7;margin-bottom:8px">Load <code>stripe-updates.json</code> and <code>stripe-rate-lines.json</code> (made by <code>stripe_import.py</code>). Data stays in <strong>this browser only</strong> and is never uploaded.</div>
+      <input type="file" id="stripe-files" accept=".json" multiple style="margin-bottom:8px"/>
+      <button class="s-btn" onclick="handleStripeFiles()">Load files</button>
+      <button class="s-btn" style="background:#fff;color:var(--navy)" onclick="clearStripe()">Clear</button>
+      <div class="s-status" id="stripe-status" style="margin-top:8px">Nothing loaded</div>
+    </div>
     <div class="settings-card">
       <div class="s-label">Data source</div>
       <div style="font-size:12.5px;color:var(--text-muted);line-height:1.7">
@@ -311,6 +346,38 @@ a:hover{text-decoration:underline}
 
 // ── DATA LOADING ─────────────────────────────────────────────────
 let CHANGES = [];
+let STRIPE = [];        // Stripe-derived entries (kept separate so Trends/Predictions stay tracker-only)
+let RATELINES = [];
+const FEE_LABELS = {interchange:'Interchange', scheme:'Scheme fee', processing:'Processing', product:'Card product', surcharge:'Surcharge'};
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));}
+function feeOf(c){const k=c.category||''; return k==='scheme_fee'?'scheme':k==='card_product'?'product':k;}
+function feeLabel(c){const k=feeOf(c);return FEE_LABELS[k]||k||'other';}
+function feeClass(c){const k=feeOf(c);return k==='scheme'?'b-scheme':k==='surcharge'?'b-surcharge':'b-interchange';}
+function cardOf(c){return c.card_type||'';}
+function vertsOf(c){return Array.isArray(c.verticals)?c.verticals:[];}
+function isStripe(c){return c.source_type==='stripe_network_cost_updates';}
+function entryDate(c){return c.published_date||c.effective_date||(c.detected_at||'').slice(0,10);}
+function entryDateKind(c){return c.published_date?'published':c.effective_date?'effective':'detected';}
+function fmtDate(d){if(!d)return '—';const t=new Date(d+(d.length===10?'T00:00:00Z':''));return isNaN(t)?esc(d):t.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});}
+function allLog(){return CHANGES.concat(STRIPE);}
+function marketMatches(c,m){return c.market===m||(Array.isArray(c.markets_affected)&&c.markets_affected.includes(m));}
+
+async function loadStripeData(){
+  let u=null,l=null;
+  try{const r=await fetch('data/stripe-updates.json');if(r.ok)u=await r.json();}catch(e){}
+  try{const r=await fetch('data/stripe-rate-lines.json');if(r.ok)l=await r.json();}catch(e){}
+  try{
+    if(!u){const t=localStorage.getItem('fs_stripe_updates');if(t)u=JSON.parse(t);}
+    if(!l){const t=localStorage.getItem('fs_stripe_lines');if(t)l=JSON.parse(t);}
+  }catch(e){}
+  applyStripe(u,l);
+}
+function applyStripe(u,l){
+  const ents=u?(Array.isArray(u)?u:(u.items||u.entries||u.changes||[])):[];
+  const lines=l?(Array.isArray(l)?l:(l.items||l.lines||l.rate_lines||l.entries||[])):[];
+  STRIPE=ents.filter(e=>e&&e.status!=='no_longer_listed').map(e=>Object.assign({},e,{detected_at:e.first_seen_at||e.detected_at||''}));
+  RATELINES=lines;
+}
 let PREDICTIONS = [];
 let LIVE_RATES = {};
 let META = {};
@@ -351,6 +418,7 @@ async function loadData() {
     CHANGES = []; PREDICTIONS = []; META = {}; LIVE_RATES = {};
     FLYWIRE_PREDICTIONS = FLYWIRE_PREDICTIONS_FALLBACK;
   }
+  await loadStripeData();
   renderAll();
 }
 
@@ -430,16 +498,17 @@ function showView(name, el) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('view-' + name).classList.add('active');
   if (el) el.classList.add('active');
+  if (name === 'ratelines') renderRateLines();
   if (name === 'trends') setTimeout(renderTrends, 30); // canvas needs to be visible first to size correctly
 }
 
 // ── DASHBOARD ─────────────────────────────────────────────────────
 function renderDashboard() {
-  const total = CHANGES.length;
+  const total = allLog().length;
   document.getElementById('st-total').textContent = total;
 
   const thisMonth = new Date().toISOString().slice(0, 7);
-  const monthChanges = CHANGES.filter(c => (c.detected_at || '').startsWith(thisMonth));
+  const monthChanges = allLog().filter(c => (isStripe(c)?entryDate(c):(c.detected_at||'')).startsWith(thisMonth));
   document.getElementById('st-month').textContent = monthChanges.length;
   document.getElementById('st-month-sub').textContent = total ? `of ${total} total` : '—';
 
@@ -475,10 +544,10 @@ function renderDashboard() {
   const flagged = FLYWIRE_PREDICTIONS.filter(p => p.urgency === 'critical' || p.urgency === 'high');
   document.getElementById('st-predictions').textContent = flagged.length;
 
-  renderBreakdown('bd-market', groupCount(CHANGES, 'market'));
-  renderBreakdown('bd-network', groupCount(CHANGES, 'network'));
-  renderBreakdown('bd-category', groupCount(CHANGES, c => c.category + (c.cnp ? ' (CNP)' : '')));
-  renderBreakdown('bd-trigger', groupCount(CHANGES, c => (c.trigger||'').replace(/_/g,' ')));
+  renderBreakdown('bd-market', groupCount(allLog(), 'market'));
+  renderBreakdown('bd-network', groupCount(allLog(), 'network'));
+  renderBreakdown('bd-category', groupCount(allLog(), c => feeLabel(c) + (c.cnp ? ' (CNP)' : '')));
+  renderBreakdown('bd-trigger', groupCount(allLog(), c => (c.trigger||'').replace(/_/g,' ')));
 }
 
 function groupCount(arr, key) {
@@ -514,81 +583,184 @@ function timeAgo(iso) {
 
 // ── CHANGE LOG ────────────────────────────────────────────────────
 let activeFilter = 'all';
+const CLF = {fee:'all', network:'all', card:'all', vert:'all', src:'all', q:''};
+function opts(vals){return ['all',...vals].map(v=>`<option value="${esc(v)}">${v==='all'?'All':esc(v)}</option>`).join('');}
 function renderFilters() {
-  const markets = [...new Set(CHANGES.map(c => c.market))];
-  const el = document.getElementById('cl-filters');
-  el.innerHTML = ['all', ...markets].map(m =>
-    `<div class="fchip ${activeFilter===m?'on':''}" onclick="setFilter('${m}')">${m === 'all' ? 'All markets' : m}</div>`
-  ).join('');
+  const log = allLog();
+  const markets = [...new Set(log.map(c => c.market))].filter(Boolean);
+  document.getElementById('cl-filters').innerHTML = ['all', ...markets].map(m =>
+    `<div class="fchip ${activeFilter===m?'on':''}" data-m="${esc(m)}">${m === 'all' ? 'All markets' : esc(m)}</div>`).join('');
+  document.querySelectorAll('#cl-filters .fchip').forEach(el=>el.onclick=()=>{activeFilter=el.dataset.m;renderChangeLog();});
+  const f2=document.getElementById('cl-filters2');
+  if(!f2.dataset.built || f2.dataset.n!==String(log.length)){
+    const uniq=a=>[...new Set(a)].filter(Boolean).sort();
+    f2.innerHTML=`<span class="flab">Fee</span><select class="fsel" id="f-fee">${opts(uniq(log.map(feeLabel)))}</select>
+      <span class="flab">Network</span><select class="fsel" id="f-net">${opts(uniq(log.map(c=>c.network)))}</select>
+      <span class="flab">Card</span><select class="fsel" id="f-card">${opts(uniq(log.map(cardOf)))}</select>
+      <span class="flab">Vertical</span><select class="fsel" id="f-vert">${opts(uniq(log.flatMap(vertsOf)))}</select>
+      <span class="flab">Source</span><select class="fsel" id="f-src">${opts(['FlyScout tracker','Stripe'])}</select>
+      <input class="fsearch" id="f-q" placeholder="Search title or summary"/>`;
+    f2.dataset.built='1'; f2.dataset.n=String(log.length);
+    const bind=(id,k)=>{const e=document.getElementById(id);e.value=CLF[k];e.onchange=()=>{CLF[k]=e.value;renderChangeLog();};};
+    bind('f-fee','fee');bind('f-net','network');bind('f-card','card');bind('f-vert','vert');bind('f-src','src');
+    const q=document.getElementById('f-q');q.value=CLF.q;q.oninput=()=>{CLF.q=q.value;renderChangeLog();};
+  }
 }
-function setFilter(m) { activeFilter = m; renderFilters(); renderChangeLog(); }
-
+function clMatches(c){
+  if(activeFilter!=='all' && !marketMatches(c,activeFilter)) return false;
+  if(CLF.fee!=='all' && feeLabel(c)!==CLF.fee) return false;
+  if(CLF.network!=='all' && c.network!==CLF.network) return false;
+  if(CLF.card!=='all' && cardOf(c)!==CLF.card) return false;
+  if(CLF.vert!=='all' && !vertsOf(c).includes(CLF.vert)) return false;
+  if(CLF.src!=='all' && (isStripe(c)?'Stripe':'FlyScout tracker')!==CLF.src) return false;
+  if(CLF.q && !((c.title||'')+' '+(c.summary||'')).toLowerCase().includes(CLF.q.toLowerCase())) return false;
+  return true;
+}
 function renderChangeLog() {
   renderFilters();
   const el = document.getElementById('cl-list');
-  let items = activeFilter === 'all' ? CHANGES : CHANGES.filter(c => c.market === activeFilter);
-  items = [...items].sort((a,b) => new Date(b.detected_at) - new Date(a.detected_at));
-
-  // Deduplicate: same market+network+category+title → keep only the most recent
+  let items = allLog().filter(clMatches);
+  const sortKey = c => isStripe(c) ? entryDate(c) : (c.detected_at||'').slice(0,10);
+  items = [...items].sort((a,b) => sortKey(b).localeCompare(sortKey(a)));
+  // Deduplicate tracker entries only (same market+network+category+title); Stripe entries are unique by id
   const seen = new Set();
   items = items.filter(c => {
+    if (isStripe(c)) return true;
     const key = `${c.market}|${c.network}|${c.category}|${c.title}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
-
+  document.getElementById('cl-count').textContent = `${items.length} of ${allLog().length} entries`;
   if (!items.length) {
-    const mktMsg = activeFilter !== 'all'
-      ? `No rule changes tracked yet for <strong>${activeFilter}</strong> — monitoring is active, check back after a few days or trigger a manual run from the Actions tab.`
-      : 'No rule changes tracked yet. The automated check runs 3x daily — check back soon, or trigger a manual run from the Actions tab.';
-    el.innerHTML = `<div class="empty"><div class="empty-icon">📭</div><p>${mktMsg}</p></div>`;
+    el.innerHTML = `<div class="empty"><div class="empty-icon">📭</div><p>No entries match these filters.</p></div>`;
     return;
   }
-
-  el.innerHTML = items.map(c => {
+  const today = new Date().toISOString().slice(0,10);
+  el.innerHTML = items.slice(0,400).map(c => {
     const netClass = c.network === 'Visa' ? 'b-visa' : c.network === 'Mastercard' ? 'b-mc' : 'b-both';
-    const catClass = c.category === 'surcharge' ? 'b-surcharge' : 'b-interchange';
-    const isAutoDetected = c.auto_detected === true;
-    const isReviewed    = c.reviewed === true;
-    const statusBadge   = c.auto_detected === false
-      ? '<span class="badge b-seed">seed</span>'
-      : isReviewed
-        ? '<span class="badge" style="background:var(--green-bg);color:var(--green);border:1px solid #BBF7D0">✓ verified</span>'
-        : '<span class="badge" style="background:var(--amber-bg);color:var(--amber);border:1px solid #FCD34D">⚠ unverified</span>';
+    const st = isStripe(c);
+    const statusBadge = st
+      ? '<span class="badge b-stripe">Stripe</span>'
+      : c.auto_detected === false
+        ? '<span class="badge b-seed">seed</span>'
+        : c.reviewed === true
+          ? '<span class="badge" style="background:var(--green-bg);color:var(--green);border:1px solid #BBF7D0">✓ verified</span>'
+          : '<span class="badge" style="background:var(--amber-bg);color:var(--amber);border:1px solid #FCD34D">⚠ unverified</span>';
+    const d = st ? entryDate(c) : (c.detected_at||'').slice(0,10);
+    const kind = st ? entryDateKind(c) : 'detected';
+    const upcoming = st && c.effective_date && c.effective_date > today;
+    const ia = c.impact_analysis;
     return `<div class="chg-card">
       <div class="chg-head">
-        <span class="badge b-market">${c.market}</span>
-        <span class="badge ${netClass}">${c.network}</span>
-        <span class="badge ${catClass}">${c.category}</span>
+        <span class="badge b-market">${esc(c.market)}</span>
+        <span class="badge ${netClass}">${esc(c.network)}</span>
+        <span class="badge ${feeClass(c)}">${esc(feeLabel(c))}</span>
         ${c.cnp ? '<span class="badge b-cnp">CNP</span>' : ''}
-        <span class="badge b-trigger">${(c.trigger||'').replace(/_/g,' ')}</span>
+        ${cardOf(c) ? `<span class="badge b-card">${esc(cardOf(c))}</span>` : ''}
+        ${vertsOf(c).map(v=>`<span class="badge b-vert">${esc(v)}</span>`).join('')}
+        ${upcoming ? '<span class="badge b-upcoming">upcoming</span>' : ''}
+        <span class="badge b-trigger">${esc((c.trigger||'').replace(/_/g,' '))}</span>
         ${statusBadge}
-        <span class="chg-date">${(c.detected_at||'').slice(0,10)}</span>
+        <span class="chg-date">${fmtDate(d)} · ${kind}</span>
       </div>
-      <div class="chg-title">${c.title}</div>
-      <div class="chg-summary">${c.summary}</div>
+      <div class="chg-title">${esc(c.title)}</div>
+      <div class="chg-summary">${esc(c.summary)}</div>
+      ${st && c.effective_date ? `<div style="font-size:11.5px;color:var(--text-muted);margin-bottom:8px">Effective: <strong>${fmtDate(c.effective_date)}</strong></div>` : ''}
       ${(c.old_value || c.new_value) ? `<div class="chg-diff">
-        <div class="diff-box diff-old"><div class="diff-label">Before</div>${c.old_value || '—'}</div>
-        <div class="diff-box diff-new"><div class="diff-label">After</div>${c.new_value || '—'}</div>
+        <div class="diff-box diff-old"><div class="diff-label">Before</div>${esc(c.old_value || '—')}</div>
+        <div class="diff-box diff-new"><div class="diff-label">After</div>${esc(c.new_value || '—')}</div>
       </div>` : ''}
-      ${c.new_snippet ? `<div class="chg-snippet">"${c.new_snippet}"</div>` : ''}
-      ${c.impact_analysis ? `
+      ${c.new_snippet ? `<div class="chg-snippet">"${esc(c.new_snippet)}"</div>` : ''}
+      ${ia ? `
       <div style="background:var(--teal-light);border-radius:var(--r);padding:12px 14px;margin-bottom:10px;border-left:3px solid var(--teal)">
         <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--teal-dark);margin-bottom:6px">🤖 Auto-generated impact analysis</div>
-        <div style="font-size:12px;color:var(--text);line-height:1.6;margin-bottom:6px"><strong>What changed:</strong> ${c.impact_analysis.what_changed}</div>
-        <div style="font-size:12px;color:var(--text);line-height:1.6;margin-bottom:6px"><strong>Why it matters:</strong> ${c.impact_analysis.why_it_matters}</div>
-        <div style="font-size:12px;color:var(--text);line-height:1.6;margin-bottom:6px"><strong>Acquirer impact:</strong> ${c.impact_analysis.acquirer_impact}</div>
-        <div style="font-size:12px;color:var(--text);line-height:1.6;margin-bottom:8px"><strong>Cross-border impact:</strong> ${c.impact_analysis.cross_border_impact}</div>
-        ${c.impact_analysis.recommended_actions ? `
-        <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--teal-dark);margin-bottom:4px">Recommended actions</div>
-        <ul style="margin:0;padding-left:18px;font-size:12px;color:var(--text);line-height:1.6">
-          ${c.impact_analysis.recommended_actions.map(a => `<li>${a}</li>`).join('')}
-        </ul>` : ''}
+        <div style="font-size:12px;color:var(--text);line-height:1.6;margin-bottom:6px"><strong>What changed:</strong> ${esc(ia.what_changed)}</div>
+        <div style="font-size:12px;color:var(--text);line-height:1.6;margin-bottom:6px"><strong>Why it matters:</strong> ${esc(ia.why_it_matters)}</div>
+        <div style="font-size:12px;color:var(--text);line-height:1.6;margin-bottom:6px"><strong>Acquirer impact:</strong> ${esc(ia.acquirer_impact)}</div>
+        <div style="font-size:12px;color:var(--text);line-height:1.6;margin-bottom:8px"><strong>Cross-border impact:</strong> ${esc(ia.cross_border_impact)}</div>
+        ${ia.recommended_actions ? `<ul style="margin:0;padding-left:18px;font-size:12px;color:var(--text);line-height:1.6">${ia.recommended_actions.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
       </div>` : ''}
-      <div class="chg-foot"><span>${c.source_name}</span> · <a href="${c.source_url}" target="_blank" rel="noopener">View source →</a></div>
+      <div class="chg-foot"><span>${esc(c.source_name)}</span>${c.source_url ? ` · <a href="${esc(c.source_url)}" target="_blank" rel="noopener">View source →</a>` : ''}</div>
     </div>`;
   }).join('');
+}
+
+// ── RATE LINES (Stripe) ───────────────────────────────────────────
+const RLF = {market:'all', network:'all', fee:'all', change:'changed', q:'', limit:300};
+function rlDelta(r){
+  const d = r.delta_bps;
+  if (d==null || isNaN(d)) return '—';
+  const v = Math.round(d*100)/100;
+  return `<span class="${v>0?'rl-up':v<0?'rl-down':''}">${v>0?'+':''}${v} bps</span>`;
+}
+function renderRateLines(){
+  const f=document.getElementById('rl-filters'), el=document.getElementById('rl-list'), cnt=document.getElementById('rl-count');
+  if(!f) return;
+  if(!RATELINES.length){
+    f.innerHTML='';cnt.textContent='';
+    el.innerHTML='<div class="empty"><div class="empty-icon">📄</div><p>No rate lines loaded. Open Settings and load <strong>stripe-rate-lines.json</strong> (private, stays in your browser).</p></div>';
+    return;
+  }
+  if(!f.dataset.built){
+    const uniq=a=>[...new Set(a)].filter(Boolean).sort();
+    const mk=uniq(RATELINES.flatMap(r=>r.markets_affected||r.markets||[r.market]));
+    f.innerHTML=`<span class="flab">Market</span><select class="fsel" id="rl-m">${opts(mk)}</select>
+      <span class="flab">Network</span><select class="fsel" id="rl-n">${opts(uniq(RATELINES.map(r=>r.network)))}</select>
+      <span class="flab">Fee</span><select class="fsel" id="rl-f">${opts(uniq(RATELINES.map(r=>FEE_LABELS[feeOf(r)]||feeOf(r))))}</select>
+      <span class="flab">Change</span><select class="fsel" id="rl-c"><option value="changed">Changed only</option><option value="all">All lines</option><option value="removed">Removed</option></select>
+      <input class="fsearch" id="rl-q" placeholder="Search lines"/>`;
+    f.dataset.built='1';
+    const bind=(id,k)=>{const e=document.getElementById(id);e.value=RLF[k];e.onchange=()=>{RLF[k]=e.value;RLF.limit=300;renderRateLines();};};
+    bind('rl-m','market');bind('rl-n','network');bind('rl-f','fee');bind('rl-c','change');
+    document.getElementById('rl-q').oninput=e=>{RLF.q=e.target.value;RLF.limit=300;renderRateLines();};
+  }
+  const q=RLF.q.toLowerCase();
+  const rows=RATELINES.filter(r=>{
+    const ms=r.markets_affected||r.markets||[r.market];
+    if(RLF.market!=='all'&&!ms.includes(RLF.market))return false;
+    if(RLF.network!=='all'&&r.network!==RLF.network)return false;
+    if(RLF.fee!=='all'&&(FEE_LABELS[feeOf(r)]||feeOf(r))!==RLF.fee)return false;
+    if(RLF.change==='changed'&&(r.unchanged||r.removed))return false;
+    if(RLF.change==='removed'&&!r.removed)return false;
+    if(q&&!JSON.stringify(r).toLowerCase().includes(q))return false;
+    return true;
+  });
+  cnt.textContent=`${rows.length} of ${RATELINES.length} lines`;
+  const shown=rows.slice(0,RLF.limit);
+  const nm=r=>esc(r.name||r.line||r.fee_name||r.label||r.description||r.title||'');
+  el.innerHTML=`<div style="overflow-x:auto"><table class="rl-table"><thead><tr><th>Market</th><th>Network</th><th>Fee</th><th>Line</th><th>Old</th><th>New</th><th>Change</th><th>Effective</th></tr></thead><tbody>${
+    shown.map(r=>`<tr><td>${esc((r.markets_affected||r.markets||[r.market]).join(', '))}</td><td>${esc(r.network)}</td><td>${esc(FEE_LABELS[feeOf(r)]||feeOf(r))}</td><td>${nm(r)}${r.removed?' <span class="badge b-upcoming">removed</span>':''}</td><td>${esc(r.old_raw||'—')}</td><td>${esc(r.new_raw||'—')}</td><td>${rlDelta(r)}</td><td>${fmtDate(r.effective_date)}</td></tr>`).join('')
+  }</tbody></table></div>${rows.length>shown.length?`<button class="s-btn" style="margin-top:10px" onclick="RLF.limit+=300;renderRateLines()">Show 300 more</button>`:''}`;
+}
+
+// ── STRIPE FILE LOADER (browser-only) ─────────────────────────────
+function renderStripeSettings(){
+  const el=document.getElementById('stripe-status'); if(!el) return;
+  el.textContent = STRIPE.length||RATELINES.length ? `Loaded: ${STRIPE.length} updates, ${RATELINES.length} rate lines` : 'Nothing loaded';
+}
+function handleStripeFiles(){
+  const files=[...document.getElementById('stripe-files').files];
+  if(!files.length){document.getElementById('stripe-status').textContent='Choose the two .json files first';return;}
+  let u=null,l=null,n=files.length;
+  files.forEach(f=>{const r=new FileReader();r.onload=()=>{
+    try{const j=JSON.parse(r.result);
+      if(/rate-lines/.test(f.name)) l=j; else u=j;}catch(e){document.getElementById('stripe-status').textContent='Could not read '+f.name;}
+    if(--n===0) finishStripeLoad(u,l);
+  };r.readAsText(f);});
+}
+function finishStripeLoad(u,l){
+  try{ if(u)localStorage.setItem('fs_stripe_updates',JSON.stringify(u)); }catch(e){}
+  try{ if(l)localStorage.setItem('fs_stripe_lines',JSON.stringify(l)); }catch(e){document.getElementById('stripe-status').textContent='Loaded, but the rate-lines file is too big to remember after refresh';}
+  applyStripe(u||{entries:STRIPE},l||RATELINES);
+  document.getElementById('cl-filters2').dataset.built='';document.getElementById('rl-filters').dataset.built='';
+  renderAll();
+}
+function clearStripe(){
+  try{localStorage.removeItem('fs_stripe_updates');localStorage.removeItem('fs_stripe_lines');}catch(e){}
+  STRIPE=[];RATELINES=[];
+  document.getElementById('cl-filters2').dataset.built='';document.getElementById('rl-filters').dataset.built='';
+  renderAll();
 }
 
 // ── PREDICTIONS ───────────────────────────────────────────────────
@@ -1678,6 +1850,8 @@ function updateLivePill() {
 function renderAll() {
   renderDashboard();
   renderChangeLog();
+  renderRateLines();
+  renderStripeSettings();
   renderPredictions();
   renderQuickQs();
   updateLivePill();
