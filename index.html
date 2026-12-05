@@ -300,6 +300,7 @@ a:hover{text-decoration:underline}
         <div class="fchip on" id="fc-credit" onclick="setTrendView('credit',this)">Credit CNP</div>
         <div class="fchip" id="fc-debit"     onclick="setTrendView('debit',this)">Debit</div>
         <div class="fchip" id="fc-events"    onclick="setTrendView('events',this)">Events</div>
+        <div class="fchip" id="fc-moves"     onclick="setTrendView('moves',this)">Rate moves (Stripe)</div>
       </div>
 
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -319,6 +320,14 @@ a:hover{text-decoration:underline}
       <div id="chart-empty" style="display:none;text-align:center;padding:30px;color:var(--text-faint);font-size:13px"></div>
       <canvas id="rateChart" style="max-height:280px"></canvas>
       <div id="chart-legend" style="display:flex;gap:16px;flex-wrap:wrap;margin-top:14px"></div>
+      <div id="chart-note" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-soft);font-size:11.5px;line-height:1.6;color:var(--text-muted)"></div>
+    </div>
+
+    <div class="bd-card" style="margin-bottom:16px;padding:14px 18px">
+      <div style="font-size:12px;font-weight:800;color:var(--navy);margin-bottom:4px">Actual acquiring cost overlay <span style="font-weight:500;color:var(--text-faint)">— compare published rates with what Flywire really pays</span></div>
+      <div style="font-size:11.5px;color:var(--text-muted);line-height:1.6;margin-bottom:8px">Upload a CSV with a <code>month</code> column (YYYY-MM) and <code>cost_pct</code> (or <code>cost_bps</code>). Optional columns: <code>market</code>, <code>network</code>, <code>volume</code>. It is drawn as a dashed line and respects the Market and Network filters. Read in your browser only. <a href="#" onclick="downloadCostTemplate();return false">Download a template</a></div>
+      <input type="file" id="cost-file" accept=".csv" style="margin-right:6px"/> <button class="s-btn" style="padding:4px 12px;font-size:11px" onclick="loadCostCsv()">Load</button> <button class="s-btn" style="padding:4px 12px;font-size:11px;background:#fff;color:var(--navy)" onclick="clearCosts()">Clear</button>
+      <span id="cost-status" style="font-size:11.5px;color:var(--text-muted);margin-left:8px"></span>
     </div>
 
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
@@ -453,6 +462,7 @@ async function loadStripeData(){
   applyStripe(u,l);
   UPLOADS=(await idbGet('uploads'))||[];
   VERIFS=(await idbGet('verifs'))||{};
+  COSTS=(await idbGet('costs'))||[];
   if(!UPLOADS.length){try{const t=localStorage.getItem('fs_uploads');UPLOADS=t?JSON.parse(t):[];}catch(e){UPLOADS=[];}}
 }
 function applyStripe(u,l){
@@ -1024,7 +1034,7 @@ function renderRateLines(){
   const shown=rows.slice(0,RLF.limit);
   const nm=r=>esc(r.name||r.line||r.fee_name||r.label||r.description||r.title||'');
   el.innerHTML=`<div style="overflow-x:auto"><table class="rl-table"><thead><tr><th>Market</th><th>Network</th><th>Fee</th><th>Line</th><th>Old</th><th>New</th><th>Change</th><th>Effective</th></tr></thead><tbody>${
-    shown.map(r=>`<tr><td>${esc((r.markets_affected||r.markets||[r.market]).join(', '))}</td><td>${esc(r.network)}</td><td>${esc(FEE_LABELS[feeOf(r)]||feeOf(r))}</td><td>${nm(r)}${r.removed?' <span class="badge b-upcoming">removed</span>':''}</td><td>${esc(r.old_raw||'—')}</td><td>${esc(r.new_raw||'—')}</td><td>${rlDelta(r)}</td><td>${fmtDate(r.effective_date)}</td></tr>`).join('')
+    shown.map(r=>`<tr><td>${esc((r.markets_affected||r.markets||[r.market]).join(', '))}</td><td>${esc(r.network)}</td><td>${esc(FEE_LABELS[feeOf(r)]||feeOf(r))}</td><td>${nm(r)}${r.removed?' <span class="badge b-upcoming">removed</span>':''}${r.card_category?`<div class="cl-sub">${esc(r.card_category)}</div>`:''}</td><td>${esc(r.old_raw||'—')}</td><td>${esc(r.new_raw||'—')}</td><td>${rlDelta(r)}</td><td>${fmtDate(r.effective_date)}</td></tr>`).join('')
   }</tbody></table></div>${rows.length>shown.length?`<button class="s-btn" style="margin-top:10px" onclick="RLF.limit+=300;renderRateLines()">Show 300 more</button>`:''}`;
 }
 
@@ -1586,7 +1596,7 @@ function updateTrendSummary(filtered) {
   const parts = [
     trendMarket  === 'all' ? 'All markets'  : trendMarket,
     trendNetwork === 'all' ? 'All networks' : trendNetwork,
-    trendView === 'credit' ? 'Credit CNP' : trendView === 'debit' ? 'Debit' : 'Events',
+    trendView === 'credit' ? 'Credit CNP' : trendView === 'debit' ? 'Debit' : trendView === 'moves' ? 'Rate moves' : 'Events',
     trendPeriod === '3m' ? 'Last 3 months' : trendPeriod === '6m' ? 'Last 6 months' : trendPeriod === '1y' ? 'Last 12 months' : trendPeriod === '2y' ? 'Last 2 years' : 'All time (since Jan 2024)',
   ];
   sub.textContent = parts.join(' · ') + ` · ${filtered.length} series shown`;
@@ -1687,11 +1697,75 @@ function buildOverlayDatasets(filteredBaselines, labels, cutoffIndex) {
   return overlays;
 }
 
+// ── ACTUAL COST OVERLAY (browser-only CSV) ───────────────────────
+let COSTS=[];
+function parseCsv(t){
+  const rows=[];let row=[],cur='',q=false;
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch==='"'&&t[i+1]==='"'){cur+='"';i++;}else if(ch==='"')q=false;else cur+=ch;}
+    else if(ch==='"')q=true;else if(ch===','){row.push(cur);cur='';}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;row.push(cur);cur='';if(row.some(x=>x.trim()))rows.push(row);row=[];}
+    else cur+=ch;}
+  row.push(cur);if(row.some(x=>x.trim()))rows.push(row);return rows;
+}
+function downloadCostTemplate(){
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['month,market,network,cost_pct,volume\n2026-01,US,Visa,2.10,1000000\n2026-02,US,Visa,2.12,1100000\n2026-01,AU,Mastercard,1.45,400000\n'],{type:'text/csv'}));a.download='flyscout-actual-cost-template.csv';a.click();
+}
+async function loadCostCsv(){
+  const st=document.getElementById('cost-status'),f=document.getElementById('cost-file').files[0];
+  if(!f){st.textContent='Choose a CSV first';return;}
+  try{
+    const rows=parseCsv(await f.text());const h=rows[0].map(x=>x.trim().toLowerCase());
+    const ix=n=>h.indexOf(n);const mi=ix('month')>=0?ix('month'):ix('date');
+    const ci=ix('cost_pct')>=0?ix('cost_pct'):ix('cost_bps');const bps=ix('cost_pct')<0;
+    if(mi<0||ci<0) throw new Error('needs a "month" column and a "cost_pct" or "cost_bps" column');
+    const out=[];
+    rows.slice(1).forEach(r=>{const m=(r[mi]||'').trim().slice(0,7);let v=parseFloat(r[ci]);if(!/^\d{4}-\d\d$/.test(m)||isNaN(v))return;
+      if(bps)v=v/100;out.push({month:m,market:ix('market')>=0?(r[ix('market')]||'').trim():'',network:ix('network')>=0?(r[ix('network')]||'').trim():'',pct:v,vol:ix('volume')>=0?(parseFloat(r[ix('volume')])||0):0});});
+    if(!out.length) throw new Error('no valid rows found');
+    COSTS=out;await idbSet('costs',COSTS);st.textContent=`Loaded ${out.length} rows`;renderTrends();
+  }catch(e){st.textContent='Could not read file: '+e.message;}
+}
+function clearCosts(){COSTS=[];idbSet('costs',[]);document.getElementById('cost-status').textContent='Removed';renderTrends();}
+function costSeries(labels){
+  if(!COSTS.length)return null;
+  const MON=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+  const key=l=>{const m=(l||'').toLowerCase().slice(0,3),y=(l||'').slice(-2);const i=MON.indexOf(m);return i<0?'':`20${y}-${String(i+1).padStart(2,'0')}`;};
+  const rows=COSTS.filter(r=>(trendMarket==='all'||!r.market||r.market===trendMarket)&&(trendNetwork==='all'||!r.network||r.network===trendNetwork));
+  const by={};rows.forEach(r=>{(by[r.month]=by[r.month]||[]).push(r);});
+  const data=labels.map(l=>{const g=by[key(l)];if(!g)return null;const w=g.reduce((a,r)=>a+r.vol,0);
+    return w>0?g.reduce((a,r)=>a+r.pct*r.vol,0)/w:g.reduce((a,r)=>a+r.pct,0)/g.length;});
+  return data.some(v=>v!==null)?data:null;
+}
+
+// ── RATE MOVES (Stripe rate lines) ───────────────────────────────
+function renderMovesChart(canvas,legEl,emptyEl){
+  if(rateChartInst){rateChartInst.destroy();rateChartInst=null;}
+  const sub=document.getElementById('trend-sub');
+  let rows=RATELINES.filter(r=>!r.unchanged&&!r.removed&&r.delta_bps!=null&&!isNaN(r.delta_bps)&&r.delta_bps!==0);
+  if(trendMarket!=='all')rows=rows.filter(r=>(r.markets_affected||r.markets||[]).includes(trendMarket));
+  if(trendNetwork!=='all')rows=rows.filter(r=>r.network===trendNetwork);
+  rows=rows.sort((a,b)=>Math.abs(b.delta_bps)-Math.abs(a.delta_bps)).slice(0,15);
+  if(sub)sub.textContent='Biggest rate-line moves from Stripe network cost updates · '+(trendMarket==='all'?'all markets':trendMarket)+' · '+rows.length+' lines shown';
+  const note=document.getElementById('chart-note');
+  if(note)note.innerHTML='Each bar is one fee line that changes. Red = cost increase, green = decrease, in basis points (100 bps = 1%). Source: Stripe network cost updates (private, loaded in Settings). Effective dates differ, so hover for details.';
+  if(!rows.length){canvas.style.display='none';emptyEl.style.display='block';emptyEl.innerHTML='No rate-line moves to show.<br><span style="font-size:11px">Load stripe-rate-lines.json in Settings, or broaden the Market and Network filters.</span>';if(legEl)legEl.innerHTML='';return;}
+  canvas.style.display='';canvas.style.maxHeight='980px';emptyEl.style.display='none';
+  rateChartInst=new Chart(canvas.getContext('2d'),{type:'bar',data:{labels:rows.map(r=>{const n=String(r.name||'');const mk=(r.markets_affected||r.markets||[])[0]||'';const l=[(mk?mk+' · ':'')+n.slice(0,44)];if(n.length>44)l.push(n.slice(44,92));if(r.card_category)l.push(String(r.card_category).slice(0,58)+(String(r.card_category).length>58?'…':''));l.push('effective '+(r.effective_date||'n/a'));return l;}),datasets:[{data:rows.map(r=>Math.round(r.delta_bps*100)/100),backgroundColor:rows.map(r=>r.delta_bps>0?'#DC2626CC':'#16A34ACC')}]},
+    options:{indexAxis:'y',responsive:true,aspectRatio:0.9,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const r=rows[c.dataIndex];return [` ${r.old_raw||'—'} → ${r.new_raw||'—'} (${c.parsed.x>0?'+':''}${c.parsed.x} bps)`,` Effective ${r.effective_date||'n/a'} · ${(r.markets_affected||r.markets||[]).join(', ')}`];}}}},
+      scales:{x:{title:{display:true,text:'Change (bps)'},ticks:{font:{size:10}}},y:{ticks:{font:{size:10},autoSkip:false}}}}});
+  if(legEl)legEl.innerHTML='';
+}
+
 function buildRateChart() {
   const canvas  = document.getElementById('rateChart');
   const legEl   = document.getElementById('chart-legend');
   const emptyEl = document.getElementById('chart-empty');
   if (!canvas) return;
+  canvas.style.maxHeight = '280px';
+  if (trendView === 'moves') { renderMovesChart(canvas, legEl, emptyEl); return; }
+  const noteEl = document.getElementById('chart-note');
+  if (noteEl) noteEl.innerHTML = 'Lines are <strong>researched reference rates</strong> for each market (set in FlyScout), not measured costs. Diamonds mark changes the tracker confirmed or detected, so a step in a line means a rule change. Add your real acquiring cost with the upload below to compare. Stripe rate lines are under <em>Rate moves (Stripe)</em> and the Rate Lines tab.';
 
   const rawDatasets = trendView === 'credit' ? buildDynamicLines(BASELINE_RATES.credit)
                     : trendView === 'debit'  ? buildDynamicLines(BASELINE_RATES.debit)
@@ -1736,6 +1810,7 @@ function buildRateChart() {
     })),
     ...overlayDatasets,
   ];
+  if (!isBar) { const cs = costSeries(labels); if (cs) allDatasets.push({ label:'Actual cost (uploaded)', data: cs, borderColor:'#0F172A', backgroundColor:'transparent', borderDash:[6,4], borderWidth:2.5, pointRadius:3, tension:0.2, spanGaps:true }); }
 
   rateChartInst = new Chart(canvas.getContext('2d'), {
     type: isBar ? 'bar' : 'line',
@@ -1788,7 +1863,8 @@ function buildRateChart() {
         </div>`
       : `<div style="font-size:10.5px;color:var(--text-faint);border-left:2px solid var(--border);padding-left:10px;margin-left:6px">No numeric rate changes detected yet — markers appear automatically when detected</div>`;
 
-    legEl.innerHTML = baseItems + overlayNote;
+    const costNote = (!isBar && costSeries(labels)) ? `<div style="display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--text-muted)"><div style="width:16px;border-top:3px dashed #0F172A"></div><span>Actual cost (uploaded)</span></div>` : '';
+    legEl.innerHTML = baseItems + costNote + overlayNote;
   }
 }
 
