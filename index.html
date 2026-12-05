@@ -325,7 +325,7 @@ a:hover{text-decoration:underline}
     </div>
     <div class="settings-card" style="max-width:720px">
       <div class="s-label">Stripe / Fiserv network cost data (private)</div>
-      <div style="font-size:12.5px;color:var(--text-muted);line-height:1.7;margin-bottom:8px">Load <code>stripe-updates.json</code> and <code>stripe-rate-lines.json</code> (made by <code>stripe_import.py</code>). Data stays in <strong>this browser only</strong> and is never uploaded.</div>
+      <div style="font-size:12.5px;color:var(--text-muted);line-height:1.7;margin-bottom:8px">Load the files one at a time (or both together): <code>stripe-updates.json</code> and <code>stripe-rate-lines.json</code> (made by <code>stripe_import.py</code>). Data stays in <strong>this browser only</strong> and is never uploaded.</div>
       <input type="file" id="stripe-files" accept=".json" multiple style="margin-bottom:8px"/>
       <button class="s-btn" onclick="handleStripeFiles()">Load files</button>
       <button class="s-btn" style="background:#fff;color:var(--navy)" onclick="clearStripe()">Clear</button>
@@ -741,11 +741,11 @@ function renderStripeSettings(){
 }
 function handleStripeFiles(){
   const files=[...document.getElementById('stripe-files').files];
-  if(!files.length){document.getElementById('stripe-status').textContent='Choose the two .json files first';return;}
+  if(!files.length){document.getElementById('stripe-status').textContent='Choose a .json file first';return;}
   let u=null,l=null,n=files.length;
   files.forEach(f=>{const r=new FileReader();r.onload=()=>{
     try{const j=JSON.parse(r.result);
-      if(/rate-lines/.test(f.name)) l=j; else u=j;}catch(e){document.getElementById('stripe-status').textContent='Could not read '+f.name;}
+      const it=(j.items||j)[0]||{}; if(/rate-lines/.test(f.name)||('old_raw' in it)) l=j; else u=j;}catch(e){document.getElementById('stripe-status').textContent='Could not read '+f.name;}
     if(--n===0) finishStripeLoad(u,l);
   };r.readAsText(f);});
 }
