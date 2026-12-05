@@ -224,17 +224,18 @@ a:hover{text-decoration:underline}
     <div class="page-sub">Interchange &amp; surcharge rule changes across US, UK, EU, Australia, Singapore, Canada, Japan — Visa, Mastercard &amp; American Express</div>
 
     <div class="stats">
-      <div class="stat-card"><div class="stat-val" id="st-total">—</div><div class="stat-label">Rule changes tracked</div><div class="stat-sub">Since Jan 2024</div></div>
+      <div class="stat-card"><div class="stat-val" id="st-total">—</div><div class="stat-label">Rule changes tracked</div><div class="stat-sub" id="st-total-sub">Since Jan 2024</div></div>
       <div class="stat-card"><div class="stat-val" id="st-month">—</div><div class="stat-label">Changes this month</div><div class="stat-sub" id="st-month-sub">—</div></div>
       <div class="stat-card"><div class="stat-val" id="st-lastcheck">—</div><div class="stat-label">Last automated check</div><div class="stat-sub" id="st-lastcheck-sub">Runs 3x daily via GitHub Actions</div></div>
       <div class="stat-card"><div class="stat-val" id="st-predictions">—</div><div class="stat-label">Flywire corridors needing action</div><div class="stat-sub">Critical + high urgency</div></div>
     </div>
 
-    <div class="bd-card" style="margin-bottom:14px"><div class="bd-title">🔥 Needs attention <span style="font-weight:500;color:var(--text-faint);font-size:11px">— highest priority for Flywire</span></div><div id="attention"></div></div>
-    <div class="bd-card" style="margin-bottom:14px"><div class="bd-title">📰 This week <button class="s-btn" style="float:right;padding:4px 10px;font-size:11px" onclick="copyDigest()">Copy summary</button></div><div id="digest"></div></div>
-    <div class="bd-card" style="margin-bottom:14px"><div class="bd-title">🗓 Coming up — effective in the next 12 months</div><div id="upcoming"></div></div>
+    <div class="bd-card" id="dash-empty" style="display:none;margin-bottom:14px"><div style="font-size:13px;line-height:1.7;color:var(--text-muted)"><strong style="color:var(--navy)">Nothing urgent in the tracked public sources.</strong><br>Network cost updates from Stripe, Fiserv and others are not public, so they show here only after they are loaded. Open <a href="#" onclick="showView('settings');return false">Settings</a> to load Stripe data or upload a document. Page changes the tracker could not read are under Change Log → <a href="#" onclick="setView('pages');showView('changelog');return false">Page changes to review</a>.</div></div>
+    <div class="bd-card" id="card-attn" style="margin-bottom:14px"><div class="bd-title">🔥 Needs attention <span style="font-weight:500;color:var(--text-faint);font-size:11px">— highest priority for Flywire</span></div><div id="attention"></div></div>
+    <div class="bd-card" id="card-week" style="margin-bottom:14px"><div class="bd-title">📰 This week <button class="s-btn" style="float:right;padding:4px 10px;font-size:11px" onclick="copyDigest()">Copy summary</button></div><div id="digest"></div></div>
+    <div class="bd-card" id="card-up" style="margin-bottom:14px"><div class="bd-title">🗓 Coming up — effective in the next 12 months</div><div id="upcoming"></div></div>
 
-    <div class="bd-card" style="margin-bottom:14px"><div class="bd-title">🎯 Exposure by market and vertical <span style="font-weight:500;color:var(--text-faint);font-size:11px">— High and Medium priority changes. Click a cell to open them.</span></div><div id="matrix"></div></div>
+    <div class="bd-card" id="card-mx" style="margin-bottom:14px"><div class="bd-title">🎯 Exposure by market and vertical <span style="font-weight:500;color:var(--text-faint);font-size:11px">— High and Medium priority changes. Click a cell to open them.</span></div><div id="matrix"></div></div>
 
     <div class="bd-grid">
       <div class="bd-card"><div class="bd-title">📍 By Market</div><div id="bd-market"></div></div>
@@ -428,6 +429,10 @@ function entryDate(c){return c.published_date||c.effective_date||(c.detected_at|
 function entryDateKind(c){return c.published_date?'published':c.effective_date?'effective':'detected';}
 function fmtDate(d){if(!d)return '—';const t=new Date(d+(d.length===10?'T00:00:00Z':''));return isNaN(t)?esc(d):t.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});}
 function allLog(){return CHANGES.concat(STRIPE,UPLOADS);}
+// A "page change" = the tracker saw a source page change but extracted no real rate change
+// (no values, or identical before/after). Kept, but shown apart from genuine rule changes.
+function isPage(c){return c.auto_detected===true&&c.source_type!=='upload'&&!isStripe(c)&&(!c.old_value&&!c.new_value||(c.old_value&&c.old_value===c.new_value));}
+function realLog(){return allLog().filter(c=>!isPage(c));}
 function marketMatches(c,m){return c.market===m||(Array.isArray(c.markets_affected)&&c.markets_affected.includes(m));}
 
 // Larger, more reliable browser storage (IndexedDB). localStorage is only ~5 MB and silently fails on big files.
@@ -583,11 +588,12 @@ function showView(name, el) {
 
 // ── DASHBOARD ─────────────────────────────────────────────────────
 function renderDashboard() {
-  const total = allLog().length;
+  const total = realLog().length;
   document.getElementById('st-total').textContent = total;
+  const pg=allLog().length-total;document.getElementById('st-total-sub').textContent=pg?`plus ${pg} page changes to review`:'Since Jan 2024';
 
   const thisMonth = new Date().toISOString().slice(0, 7);
-  const monthChanges = allLog().filter(c => (useReal(c)?entryDate(c):(c.detected_at||'')).startsWith(thisMonth));
+  const monthChanges = realLog().filter(c => (useReal(c)?entryDate(c):(c.detected_at||'')).startsWith(thisMonth));
   document.getElementById('st-month').textContent = monthChanges.length;
   document.getElementById('st-month-sub').textContent = total ? `of ${total} total` : '—';
 
@@ -623,10 +629,10 @@ function renderDashboard() {
   const flagged = FLYWIRE_PREDICTIONS.filter(p => p.urgency === 'critical' || p.urgency === 'high');
   document.getElementById('st-predictions').textContent = flagged.length;
 
-  renderBreakdown('bd-market', groupCount(allLog(), 'market'));
-  renderBreakdown('bd-network', groupCount(allLog(), 'network'));
-  renderBreakdown('bd-category', groupCount(allLog(), c => feeLabel(c) + (c.cnp ? ' (CNP)' : '')));
-  renderBreakdown('bd-trigger', groupCount(allLog(), c => (c.trigger||'').replace(/_/g,' ')));
+  renderBreakdown('bd-market', groupCount(realLog(), 'market'));
+  renderBreakdown('bd-network', groupCount(realLog(), 'network'));
+  renderBreakdown('bd-category', groupCount(realLog(), c => feeLabel(c) + (c.cnp ? ' (CNP)' : '')));
+  renderBreakdown('bd-trigger', groupCount(realLog(), c => (c.trigger||'').replace(/_/g,' ')));
 }
 
 function groupCount(arr, key) {
@@ -673,6 +679,7 @@ function pctPair(c){
 }
 function priorityOf(c){
   if(c._pri) return c._pri;
+  if(isPage(c)){c._pri={score:0,level:'Low',why:['Source page changed but no specific rate was extracted. Open the source to check whether anything real changed.']};return c._pri;}
   const why=[];let sc=0;const txt=((c.title||'')+' '+(c.summary||'')).toLowerCase();
   if(c.cnp){sc+=3;why.push('card-not-present (+3)');}
   if(c.fee_type==='cross_border'||/cross-border|cross border|interregional|international card|non-au card|non-eu/.test(txt)){sc+=2;why.push('cross-border (+2)');}
@@ -726,7 +733,7 @@ function corroboration(c){
 function srcCount(c){return 1+corroboration(c).length;}
 
 // ── SAVED VIEWS + FILTERS ────────────────────────────────────────
-const VIEWS=[['all','All'],['high','High priority'],['upcoming','Upcoming 90 days'],['cross','Cross-border'],['edu','Education, healthcare, travel'],['unverified','Needs review']];
+const VIEWS=[['all','All'],['high','High priority'],['upcoming','Upcoming 90 days'],['cross','Cross-border'],['edu','Education, healthcare, travel'],['unverified','Needs review'],['pages','Page changes to review']];
 function setView(v){activeFilter='all';Object.assign(CLF,{fee:'all',network:'all',card:'all',vert:'all',src:'all',q:'',pri:v==='high'?'High':'all',view:v==='high'?'all':v,limit:150});
   const f2=document.getElementById('cl-filters2');if(f2)f2.dataset.built='';renderChangeLog();}
 function goMatrix(mk,vert){activeFilter=mk;Object.assign(CLF,{fee:'all',network:'all',card:'all',vert:vert,src:'all',q:'',pri:'all',view:'all',limit:150,sort:'priority'});
@@ -759,6 +766,7 @@ function renderFilters(){
   if(CLF.vert!=='all'||CLF.card!=='all'||CLF.src!=='all')mo.style.display='flex';
 }
 function clMatches(c){
+  if((CLF.view==='pages')!==isPage(c)) return false;
   if(activeFilter!=='all' && !marketMatches(c,activeFilter)) return false;
   if(CLF.fee!=='all' && feeLabel(c)!==CLF.fee) return false;
   if(CLF.network!=='all' && c.network!==CLF.network) return false;
@@ -772,6 +780,8 @@ function clMatches(c){
   if(CLF.view==='cross' && !(c.fee_type==='cross_border'||priorityOf(c).why.some(w=>w.startsWith('cross-border')))) return false;
   if(CLF.view==='edu' && !vertsOf(c).some(x=>['education','healthcare','travel'].includes(x))) return false;
   if(CLF.view==='unverified' && c.reviewed===true) return false;
+  if(CLF.view==='pages') return isPage(c);
+  if(isPage(c)) return false;
   return true;
 }
 
@@ -780,14 +790,15 @@ function renderChangeLog(){
   renderFilters();
   const el=document.getElementById('cl-list');
   let items=allLog().filter(clMatches);
+  const cnt={};items.forEach(c=>{if(!isStripe(c)){const k=`${c.market}|${c.network}|${c.category}|${c.title}`;cnt[k]=(cnt[k]||0)+1;}});
   const seen=new Set();
-  items=items.filter(c=>{if(isStripe(c))return true;const k=`${c.market}|${c.network}|${c.category}|${c.title}`;if(seen.has(k))return false;seen.add(k);return true;});
+  items=items.filter(c=>{if(isStripe(c))return true;const k=`${c.market}|${c.network}|${c.category}|${c.title}`;if(seen.has(k))return false;seen.add(k);c._n=cnt[k];return true;});
   const dk=c=>useReal(c)?entryDate(c):(c.detected_at||'').slice(0,10);
   const cmpDate=(a,b)=>dk(b).localeCompare(dk(a));
   if(CLF.sort==='newest')items.sort(cmpDate);
   else if(CLF.sort==='effective')items.sort((a,b)=>(a.effective_date||'9999').localeCompare(b.effective_date||'9999'));
   else items.sort((a,b)=>priorityOf(b).score-priorityOf(a).score||cmpDate(a,b));
-  document.getElementById('cl-count').textContent=`${items.length} of ${allLog().length} entries`;
+  document.getElementById('cl-count').textContent=CLF.view==='pages'?`${items.length} sources with page changes (the source page changed but no specific rate was found)`:`${items.length} rule changes`+(allLog().length-realLog().length?` · ${allLog().length-realLog().length} page changes are listed under "Page changes to review"`:'');
   if(!items.length){el.innerHTML='<div class="empty"><div class="empty-icon">📭</div><p>No entries match these filters.</p></div>';return;}
   const today=new Date().toISOString().slice(0,10);
   const shown=items.slice(0,CLF.limit);
@@ -796,11 +807,11 @@ function renderChangeLog(){
       const d=dk(c),kind=useReal(c)?entryDateKind(c):'detected';
       const up=c.effective_date&&c.effective_date>today;
       return `<tr onclick="openEntry('${esc(c.id)}')"><td>${priBadge(c)}</td><td><span class="badge b-market">${esc(c.market)}</span></td><td class="hide-m">${esc(c.network)}</td><td>${esc(feeLabel(c))}${c.cnp?' <span class="badge b-cnp">CNP</span>':''}</td>
-      <td><div class="cl-head">${esc((c.title||'').slice(0,150))}</div><div class="cl-sub">${[cardOf(c)&&cardOf(c)!=='unspecified'?cardOf(c):'',vertsOf(c).join(', '),srcLabel(c)].filter(Boolean).map(esc).join(' · ')}</div></td>
+      <td><div class="cl-head">${esc((c.title||'').slice(0,150))}${c._n>1?` <span style="color:var(--text-faint)">· seen ${c._n}×</span>`:''}</div><div class="cl-sub">${[cardOf(c)&&cardOf(c)!=='unspecified'?cardOf(c):'',vertsOf(c).join(', '),srcLabel(c)].filter(Boolean).map(esc).join(' · ')}</div></td>
       <td class="hide-m" style="white-space:nowrap">${fmtDate(d)}<div class="cl-sub">${kind}</div></td>
       <td class="hide-m" style="white-space:nowrap">${c.effective_date?fmtDate(c.effective_date):'—'}${up?'<div class="cl-sub" style="color:#B45309">upcoming</div>':''}</td>
       <td class="hide-m" style="text-align:center">${srcCount(c)>1?'<span title="Another source reports the same figure" style="color:#15803D;font-weight:700">'+srcCount(c)+'</span>':'<span style="color:var(--text-faint)">1</span>'}</td>
-      <td>${c.reviewed===true?'<span style="color:#15803D;font-weight:700">✓ verified</span>':'<span style="color:#B45309">unverified</span>'}</td></tr>`;}).join('')
+      <td>${c.reviewed===true?'<span style="color:#15803D;font-weight:700">✓ verified</span>':isPage(c)?'<span style="color:var(--text-faint)">check source</span>':'<span style="color:#B45309">unverified</span>'}</td></tr>`;}).join('')
   }</tbody></table></div>${items.length>shown.length?`<button class="s-btn" style="margin-top:10px" onclick="CLF.limit+=150;renderChangeLog()">Show more (${items.length-shown.length} left)</button>`:''}`;
 }
 function openEntry(id){
@@ -832,6 +843,16 @@ function closePanel(){document.getElementById('cl-panel').classList.remove('open
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closePanel();});
 
 // ── DASHBOARD: NEEDS ATTENTION + EXPOSURE MATRIX ─────────────────
+function toggleDashCards(){
+  const show=(id,on)=>{const e=document.getElementById(id);if(e)e.style.display=on?'':'none';};
+  const d=digestData();
+  const hasAttn=document.querySelectorAll('#attention .attn').length>0;
+  const hasWeek=d.fresh.length+d.soon.length>0;
+  const hasUp=document.querySelectorAll('#upcoming > div').length>0&&!/Nothing scheduled/.test(document.getElementById('upcoming').textContent);
+  const hasMx=/\d/.test((document.getElementById('matrix').textContent||'').replace(/[A-Za-z]/g,''));
+  show('card-attn',hasAttn);show('card-week',hasWeek);show('card-up',hasUp);show('card-mx',hasMx);
+  show('dash-empty',!hasAttn&&!hasWeek&&!hasUp);
+}
 function renderAttention(){
   const el=document.getElementById('attention');if(!el)return;
   const today=new Date().toISOString().slice(0,10);
@@ -867,7 +888,7 @@ function whyMatters(c){
 // ── DIGEST ────────────────────────────────────────────────────────
 function digestData(){
   const now=Date.now(), week=new Date(now-7*864e5).toISOString(), today=new Date().toISOString().slice(0,10), in30=new Date(now+30*864e5).toISOString().slice(0,10);
-  const log=allLog();
+  const log=realLog();
   return {
     fresh:log.filter(c=>(c.detected_at||'')>=week).slice(0,10),
     soon:log.filter(c=>c.effective_date&&c.effective_date>=today&&c.effective_date<=in30).sort((a,b)=>a.effective_date.localeCompare(b.effective_date)).slice(0,10),
@@ -947,7 +968,7 @@ function renderUpcoming(){
   const el=document.getElementById('upcoming'); if(!el) return;
   const today=new Date().toISOString().slice(0,10);
   const end=new Date(Date.now()+365*864e5).toISOString().slice(0,10);
-  const items=allLog().filter(c=>c.effective_date&&c.effective_date>=today&&c.effective_date<=end)
+  const items=realLog().filter(c=>c.effective_date&&c.effective_date>=today&&c.effective_date<=end)
     .sort((a,b)=>a.effective_date.localeCompare(b.effective_date)).slice(0,12);
   if(!items.length){el.innerHTML='<div style="font-size:12px;color:var(--text-muted)">Nothing scheduled in the next 12 months in the loaded data.</div>';return;}
   el.innerHTML=items.map(c=>`<div style="display:flex;gap:10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--border-soft);font-size:12px">
@@ -2225,7 +2246,7 @@ function removeTyping(id) { const e = document.getElementById(id); if (e) e.remo
 function updateLivePill() {
   const txt = document.getElementById('live-pill-txt');
   if (CHANGES.length && CHANGES.some(c => c.auto_detected)) {
-    txt.textContent = 'Live · ' + CHANGES.filter(c=>c.auto_detected).length + ' auto-detected';
+    txt.textContent = 'Live · ' + CHANGES.filter(c=>c.auto_detected&&!isPage(c)).length + ' auto-detected changes';
   } else if (CHANGES.length) {
     txt.textContent = 'Seed data — awaiting first scan';
   } else {
@@ -2239,6 +2260,9 @@ function renderAll() {
   renderDashboard();
   renderAttention();
   renderMatrix();
+  renderUpcoming();
+  renderDigest();
+  toggleDashCards();
   renderUpcoming();
   renderDigest();
   renderGlossary();
