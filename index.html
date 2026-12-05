@@ -366,6 +366,7 @@ function vertsOf(c){return Array.isArray(c.verticals)?c.verticals:[];}
 function isStripe(c){return c.source_type==='stripe_network_cost_updates'||c.source_type==='upload';}  // 'external' entries: dated by published/effective date
 function srcLabel(c){return c.source_type==='upload'?'Uploaded file':isStripe(c)?'Stripe':'FlyScout tracker';}
 let UPLOADS=[];
+function useReal(c){return isStripe(c)||c.auto_detected===false||!!c.published_date;}
 function entryDate(c){return c.published_date||c.effective_date||(c.detected_at||'').slice(0,10);}
 function entryDateKind(c){return c.published_date?'published':c.effective_date?'effective':'detected';}
 function fmtDate(d){if(!d)return '—';const t=new Date(d+(d.length===10?'T00:00:00Z':''));return isNaN(t)?esc(d):t.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});}
@@ -519,7 +520,7 @@ function renderDashboard() {
   document.getElementById('st-total').textContent = total;
 
   const thisMonth = new Date().toISOString().slice(0, 7);
-  const monthChanges = allLog().filter(c => (isStripe(c)?entryDate(c):(c.detected_at||'')).startsWith(thisMonth));
+  const monthChanges = allLog().filter(c => (useReal(c)?entryDate(c):(c.detected_at||'')).startsWith(thisMonth));
   document.getElementById('st-month').textContent = monthChanges.length;
   document.getElementById('st-month-sub').textContent = total ? `of ${total} total` : '—';
 
@@ -631,7 +632,7 @@ function renderChangeLog() {
   renderFilters();
   const el = document.getElementById('cl-list');
   let items = allLog().filter(clMatches);
-  const sortKey = c => isStripe(c) ? entryDate(c) : (c.detected_at||'').slice(0,10);
+  const sortKey = c => useReal(c) ? entryDate(c) : (c.detected_at||'').slice(0,10);
   items = [...items].sort((a,b) => sortKey(b).localeCompare(sortKey(a)));
   // Deduplicate tracker entries only (same market+network+category+title); Stripe entries are unique by id
   const seen = new Set();
@@ -658,8 +659,8 @@ function renderChangeLog() {
         : c.reviewed === true
           ? '<span class="badge" style="background:var(--green-bg);color:var(--green);border:1px solid #BBF7D0">✓ verified</span>'
           : '<span class="badge" style="background:var(--amber-bg);color:var(--amber);border:1px solid #FCD34D">⚠ unverified</span>';
-    const d = st ? entryDate(c) : (c.detected_at||'').slice(0,10);
-    const kind = st ? entryDateKind(c) : 'detected';
+    const d = useReal(c) ? entryDate(c) : (c.detected_at||'').slice(0,10);
+    const kind = useReal(c) ? entryDateKind(c) : 'detected';
     const upcoming = st && c.effective_date && c.effective_date > today;
     const ia = c.impact_analysis;
     return `<div class="chg-card">
@@ -1749,7 +1750,7 @@ function buildRatesContext() {
 function buildFullContext() {
   const changesCtx = CHANGES.length
     ? CHANGES.map(c =>
-        `[id:${c.id}] [${(c.detected_at||c.effective_date||'').slice(0,10)}] ${c.market}/${c.network}/${c.category}${c.cnp?' CNP':''}: ${c.title}\n` +
+        `[id:${c.id}] [${entryDate(c)}] ${c.market}/${c.network}/${c.category}${c.cnp?' CNP':''}: ${c.title}\n` +
         `  Summary: ${c.summary}\n` +
         `  Change: ${c.old_value||'—'} → ${c.new_value||'—'}\n` +
         `  Trigger: ${c.trigger} | Reviewed: ${c.reviewed?'yes':'no — auto-detected, unverified'} | Source: ${c.source_name} (${c.source_url})`
@@ -1883,7 +1884,7 @@ async function sendChat() {
     if (localMatches.length) {
       let txt = `From tracked change log (${localMatches.length} match${localMatches.length===1?'':'es'}):\n\n`;
       localMatches.forEach(c => {
-        txt += `**${c.market} · ${c.network} · ${c.category}${c.cnp?' (CNP)':''}** — ${(c.detected_at||c.effective_date||'').slice(0,10)}${c.reviewed===false?' ⚠ unverified':''}\n${c.summary}`;
+        txt += `**${c.market} · ${c.network} · ${c.category}${c.cnp?' (CNP)':''}** — ${entryDate(c)}${c.reviewed===false?' ⚠ unverified':''}\n${c.summary}`;
         if (c.old_value || c.new_value) txt += `\n→ ${c.old_value||'—'} became **${c.new_value||'—'}**`;
         txt += '\n\n';
       });
