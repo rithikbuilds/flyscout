@@ -151,6 +151,29 @@ SOURCES = [
      "name":"Bank of Japan — Payment and Settlement Systems",
      "url":"https://www.boj.or.jp/en/paym/outline/index.htm"},
 
+    # ── FEE-TYPE COVERAGE: assessments, cross-border, authorization, Amex ──
+    # Public pages that explain scheme/network fees (not just interchange).
+    # Added Dec 2026 — watch the first run in Actions; if one returns 403/404
+    # the health alert names it, and it can be deleted without side effects.
+    {"id":"bt_netupd_2026","market":"US","network":"Both","category":"scheme_fee","cnp":True,
+     "name":"Braintree/PayPal — Card network updates 2026",
+     "url":"https://developer.paypal.com/braintree/articles/risk-and-security/compliance/network-updates/2026"},
+    {"id":"bt_netupd_fall26","market":"US","network":"Both","category":"scheme_fee","cnp":True,
+     "name":"Braintree/PayPal — Card network updates Fall 2026",
+     "url":"https://developer.paypal.com/braintree/articles/risk-and-security/compliance/network-updates/fall/2026"},
+    {"id":"pp_spring26","market":"US","network":"Both","category":"scheme_fee","cnp":True,
+     "name":"PayPal — Spring 2026 card network release guide",
+     "url":"https://paypal.com/us/brc/article/spring-2026-release-guide"},
+    {"id":"fiserv_cardbrand","market":"US","network":"Both","category":"scheme_fee","cnp":True,
+     "name":"Fiserv — Card brand updates (public page)",
+     "url":"https://merchants.fiserv.com/en-us/partner-solutions/card-brand-updates"},
+    {"id":"amex_ca_wdr","market":"CA","network":"Amex","category":"scheme_fee","cnp":True,
+     "name":"American Express CA — OptBlue wholesale discount rate and network assessment fees",
+     "url":"https://www.americanexpress.com/ca/en/merchant/wholesale-discount-rate.html"},
+    {"id":"mcc_amex","market":"US","network":"Amex","category":"interchange","cnp":False,
+     "name":"Merchant Cost Consulting — Amex OptBlue rates (2026)",
+     "url":"https://merchantcostconsulting.com/lower-credit-card-processing-fees/amex-optblue-rates/"},
+
 ]
 
 
@@ -367,6 +390,7 @@ DEFAULT_INTEL = {
 CATEGORY_KEYWORDS = {
     "interchange": ["interchange", "reimbursement fee", "merchant discount rate", "ifr cap"],
     "surcharge":   ["surcharge", "surcharging", "cost of acceptance", "checkout fee"],
+    "scheme_fee":  ["assessment", "scheme fee", "network fee", "cross-border fee", "authorization fee", "system integrity", "digital commerce"],
 }
 CNP_KEYWORDS   = ["card-not-present", "card not present", "cnp", "e-commerce", "ecommerce", "online"]
 TRIGGER_KEYWORDS = {
@@ -379,12 +403,51 @@ RATE_PATTERN = re.compile(r"\b(\d{1,2}\.\d{1,3})\s*%")
 
 
 def classify_category(text, default_category):
-    if default_category in ("interchange", "surcharge"):
+    if default_category in ("interchange", "surcharge", "scheme_fee"):
         return default_category
     tl = text.lower()
     scores = {cat: sum(tl.count(k) for k in kws) for cat, kws in CATEGORY_KEYWORDS.items()}
     best = max(scores, key=scores.get)
     return best if scores[best] > 0 else "interchange"
+
+
+# Finer fee-type labels (shown in the dashboard "Fee type" filter).
+FEE_TYPE_KEYWORDS = {
+    "assessment":    ["assessment", "acquirer volume", "brand volume fee", "dues"],
+    "cross_border":  ["cross-border", "cross border", "interregional", "currency conversion", "fx fee"],
+    "authorization": ["authorization", "authorisation", "excessive retr", "decline", "retry", "retries", "system integrity"],
+    "dispute":       ["chargeback", "dispute", "arbitration", "retrieval request", "vamp", "fraud monitoring"],
+    "tokenization":  ["token", "digital commerce", "credential", "3ds", "authentication"],
+    "network_access":["access fee", "registration", "program participation", "annual fee", "non-compliance", "compliance fee"],
+    "interchange":   ["interchange", "reimbursement fee", "ifr cap"],
+    "surcharge":     ["surcharge", "surcharging", "cost of acceptance"],
+}
+CARD_TYPE_KEYWORDS = {"credit": ["credit card", "consumer credit", "commercial credit"], "debit": ["debit"], "prepaid": ["prepaid"]}
+VERTICAL_KEYWORDS = {
+    "education": ["education", "tuition", "university", "school"], "healthcare": ["healthcare", "medical", "hospital"],
+    "travel": ["travel", "airline", "lodging", "hotel", "cruise"], "utilities": ["utilit"],
+    "government": ["government", "public sector"], "restaurants": ["restaurant", "quick serve"],
+    "insurance": ["insurance"], "b2b": ["b2b", "business-to-business", "commercial card", "large ticket"],
+}
+
+def _best_label(text, table, multi=False):
+    tl = text.lower()
+    hits = {k: sum(tl.count(w) for w in ws) for k, ws in table.items()}
+    hits = {k: v for k, v in hits.items() if v > 0}
+    if multi:
+        return sorted(hits, key=hits.get, reverse=True)[:3]
+    return max(hits, key=hits.get) if hits else None
+
+def real_date(c):
+    """The date a change should be *shown* with: publication date if known,
+    else effective date, else the date FlyScout first saw it. Never use
+    detected_at alone for display - for seed entries it is a placeholder and
+    for scanned pages it is only when the tool noticed the page."""
+    return (c.get("published_date") or c.get("effective_date") or (c.get("detected_at") or "")[:10] or "")[:10]
+
+
+def real_date_kind(c):
+    return "published" if c.get("published_date") else "effective" if c.get("effective_date") else "detected"
 
 
 def classify_cnp(text, source_cnp_flag):
@@ -667,6 +730,9 @@ def check_source(source, snapshots, changes_store):
         "id": f"chg_{sid}_{int(datetime.now().timestamp())}",
         "market": source["market"], "network": source["network"],
         "category": category, "cnp": cnp,
+        "fee_type": _best_label(text, FEE_TYPE_KEYWORDS) or category,
+        "card_type": _best_label(text, CARD_TYPE_KEYWORDS) or "unspecified",
+        "verticals": _best_label(text, VERTICAL_KEYWORDS, multi=True),
         "title": f"{source['name']} updated",
         "summary": (f"Content change detected on {source['name']}. "
                     f"{'Rate values changed.' if old_val else 'Review source — no specific rate pattern extracted.'}"),
@@ -770,7 +836,7 @@ def compute_predictions(all_changes, prev_predictions):
 
     for key, entries in groups.items():
         market, category = key.split("|")
-        entries_sorted = sorted(entries, key=lambda c: c["detected_at"])
+        entries_sorted = sorted(entries, key=real_date)
         latest = entries_sorted[-1]
 
         intel = FLYWIRE_INTEL.get((market, category), DEFAULT_INTEL)
@@ -785,8 +851,8 @@ def compute_predictions(all_changes, prev_predictions):
         has_resolution   = any(e["trigger"] == "regulatory_order" for e in entries_sorted)
         consult_after_resolution = False
         if has_consultation and has_resolution:
-            last_consult = max(e["detected_at"] for e in entries_sorted if e["trigger"] == "government_consultation")
-            last_order   = max(e["detected_at"] for e in entries_sorted if e["trigger"] == "regulatory_order")
+            last_consult = max(real_date(e) for e in entries_sorted if e["trigger"] == "government_consultation")
+            last_order   = max(real_date(e) for e in entries_sorted if e["trigger"] == "regulatory_order")
             consult_after_resolution = last_consult > last_order
 
         if trigger == "regulatory_order":
@@ -820,7 +886,7 @@ def compute_predictions(all_changes, prev_predictions):
         # Build evidence string from most recent 2 entries
         evidence_entries = entries_sorted[-2:]
         evidence = " → ".join(
-            f"{e['source_name']} ({e['detected_at'][:10]})" for e in evidence_entries
+            f"{e['source_name']} ({real_date_kind(e)} {real_date(e)})" for e in evidence_entries
         )
         evidence_url = latest.get("source_url", "")
 
@@ -841,7 +907,7 @@ def compute_predictions(all_changes, prev_predictions):
         is_stale = False
         if status == "open_consultation":
             try:
-                last_dt_raw = datetime.fromisoformat(latest["detected_at"].replace("Z", "+00:00"))
+                last_dt_raw = datetime.fromisoformat((real_date(latest) + "T00:00:00+00:00"))
                 last_dt = last_dt_raw if last_dt_raw.tzinfo else last_dt_raw.replace(tzinfo=timezone.utc)
                 is_stale = (datetime.now(timezone.utc) - last_dt).days > 180
             except (ValueError, KeyError):
