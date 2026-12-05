@@ -124,9 +124,6 @@ SOURCES = [
      "url":"https://www.clearlypayments.com/blog/the-future-of-interchange-fees-2026-and-beyond/"},
     # Chargebacks911 — Mastercard interchange article, updated April 2026.
     # Covers global Mastercard changes including CNP fee updates.
-    {"id":"cb911_mc",   "market":"US","network":"Mastercard",  "category":"interchange","cnp":True,
-     "name":"Mastercard Interchange Fees 2026 — Chargebacks911",
-     "url":"https://chargebacks911.com/mastercard-interchange-fees/"},
 
     # FCAC Code of Conduct for the Payment Card Industry — active page,
     # confirmed accessible.
@@ -490,6 +487,25 @@ def extract_text(resp):
     return re.sub(r"\s+", " ", soup.get_text(separator=" ", strip=True)).strip()
 
 
+# Words that make newly-added page text worth a human look.
+RELEVANT_WORDS = ["interchange", "surcharge", "assessment", "scheme fee", "network fee", "cross-border",
+                  "cross border", "authorization fee", "authorisation fee", "card fee", "merchant fee",
+                  "payment card", "card payment", "digital commerce", "tokeni"]
+SNAPSHOT_CHARS = 20000   # same window is used for the stored copy and for the comparison
+
+
+def added_segments(old_text, new_text):
+    """Sentences/segments present now that were not in the previous copy."""
+    split = lambda t: [x.strip() for x in re.split(r"(?<=[.!?])\s+", t or "") if len(x.strip()) > 30]
+    old = set(split(old_text))
+    return [x for x in split(new_text) if x not in old]
+
+
+def relevant_additions(old_text, new_text):
+    adds = [a for a in added_segments(old_text, new_text) if any(w in a.lower() for w in RELEVANT_WORDS)]
+    return adds
+
+
 def content_hash(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -702,7 +718,7 @@ def check_source(source, snapshots, changes_store):
     h = content_hash(text)
     prev_hash = snap.get("hash")
     prev_text = snap.get("text", "")
-    snap.update({"hash": h, "text": text[:8000], "checked_at": now_iso()})
+    snap.update({"hash": h, "text": text[:SNAPSHOT_CHARS], "checked_at": now_iso()})
     snapshots[sid] = snap
 
     if prev_hash is None:
@@ -712,19 +728,27 @@ def check_source(source, snapshots, changes_store):
         log.info("[%s] no change", sid)
         return None
 
-    # Rate-pattern guard: suppress if only layout/nav changed, not actual rates
+    # Compare like with like (same window), then decide whether this is a real change:
+    #   1. the set of rate figures differs (both sides non-empty), or
+    #   2. newly added text mentions fees/interchange/surcharge etc.
+    # Anything else (navigation, dates, related-article lists) is noise and is not logged.
+    window_new = text[:SNAPSHOT_CHARS]
     old_rates = set(extract_rates(prev_text))
-    new_rates = set(extract_rates(text))
-    if old_rates and new_rates and old_rates == new_rates:
-        log.info("[%s] hash changed but rate patterns identical %s — layout noise, skipping", sid, old_rates)
+    new_rates = set(extract_rates(window_new))
+    rates_changed = bool(old_rates and new_rates and old_rates != new_rates)
+    additions = [] if rates_changed else relevant_additions(prev_text, window_new)
+    if not rates_changed and not additions:
+        log.info("[%s] page changed but no rate change and no new fee-related text — noise, skipping", sid)
         return None
 
     category = classify_category(text, source["category"] if source["category"] != "regulatory" else None)
     cnp      = classify_cnp(text, source["cnp"])
     trigger  = classify_trigger(text)
-    old_val, new_val = diff_rates(prev_text, text)
+    old_val, new_val = diff_rates(prev_text, window_new)
     snippet_match = RATE_PATTERN.search(text)
     new_snippet = text[max(0, snippet_match.start()-120):snippet_match.start()+160] if snippet_match else text[:280]
+    if additions:
+        new_snippet = additions[0][:400]
 
     change = {
         "id": f"chg_{sid}_{int(datetime.now().timestamp())}",
@@ -733,9 +757,9 @@ def check_source(source, snapshots, changes_store):
         "fee_type": _best_label(text, FEE_TYPE_KEYWORDS) or category,
         "card_type": _best_label(text, CARD_TYPE_KEYWORDS) or "unspecified",
         "verticals": _best_label(text, VERTICAL_KEYWORDS, multi=True),
-        "title": f"{source['name']} updated",
-        "summary": (f"Content change detected on {source['name']}. "
-                    f"{'Rate values changed.' if old_val else 'Review source — no specific rate pattern extracted.'}"),
+        "title": (f"{source['name']}: " + additions[0][:110]) if additions else f"{source['name']} — rate figures changed",
+        "summary": (f"New text on {source['name']}: " + " ".join(additions[:2])[:500]) if additions
+                   else f"Rate figures changed on {source['name']}: {old_val} → {new_val}.",
         "old_value": old_val, "new_value": new_val,
         "trigger": trigger, "effective_date": None, "detected_at": now_iso(),
         "source_name": source["name"], "source_url": source["url"],
