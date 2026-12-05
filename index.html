@@ -225,7 +225,7 @@ a:hover{text-decoration:underline}
 
     <div class="stats">
       <div class="stat-card"><div class="stat-val" id="st-total">—</div><div class="stat-label">Rule changes tracked</div><div class="stat-sub" id="st-total-sub">Since Jan 2024</div></div>
-      <div class="stat-card"><div class="stat-val" id="st-month">—</div><div class="stat-label">Changes this month</div><div class="stat-sub" id="st-month-sub">—</div></div>
+      <div class="stat-card"><div class="stat-val" id="st-month">—</div><div class="stat-label">Taking effect in next 90 days</div><div class="stat-sub" id="st-month-sub">—</div></div>
       <div class="stat-card"><div class="stat-val" id="st-lastcheck">—</div><div class="stat-label">Last automated check</div><div class="stat-sub" id="st-lastcheck-sub">Runs 3x daily via GitHub Actions</div></div>
       <div class="stat-card"><div class="stat-val" id="st-predictions">—</div><div class="stat-label">Flywire corridors needing action</div><div class="stat-sub">Critical + high urgency</div></div>
     </div>
@@ -602,10 +602,10 @@ function renderDashboard() {
   document.getElementById('st-total').textContent = total;
   const pg=allLog().length-total;document.getElementById('st-total-sub').textContent=pg?`plus ${pg} page changes to review`:'Since Jan 2024';
 
-  const thisMonth = new Date().toISOString().slice(0, 7);
-  const monthChanges = realLog().filter(c => (useReal(c)?entryDate(c):(c.detected_at||'')).startsWith(thisMonth));
-  document.getElementById('st-month').textContent = monthChanges.length;
-  document.getElementById('st-month-sub').textContent = total ? `of ${total} total` : '—';
+  const _now=new Date().toISOString().slice(0,10),_lim=new Date(Date.now()+90*864e5).toISOString().slice(0,10);
+  const soon = realLog().filter(c => c.effective_date && c.effective_date>=_now && c.effective_date<=_lim);
+  document.getElementById('st-month').textContent = soon.length;
+  document.getElementById('st-month-sub').textContent = soon.length ? 'Plan for these first' : 'Nothing scheduled soon';
 
   // Last automated check — only show a real timestamp if the script has
   // actually run. Seed data has auto_detected:false so we can tell the
@@ -2325,7 +2325,7 @@ function removeTyping(id) { const e = document.getElementById(id); if (e) e.remo
 function updateLivePill() {
   const txt = document.getElementById('live-pill-txt');
   if (CHANGES.length && CHANGES.some(c => c.auto_detected)) {
-    txt.textContent = 'Live · ' + CHANGES.filter(c=>c.auto_detected&&!isPage(c)).length + ' auto-detected changes';
+    txt.textContent = 'Live · monitoring ' + ((window.META&&META.sources_checked)||20) + ' sources';
   } else if (CHANGES.length) {
     txt.textContent = 'Seed data — awaiting first scan';
   } else {
