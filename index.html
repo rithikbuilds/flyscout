@@ -182,6 +182,7 @@ a:hover{text-decoration:underline}
     <div class="nav-item" onclick="showView('trends',this)">Trends</div>
     <div class="nav-item" onclick="showView('predictions',this)">Predictions</div>
     <div class="nav-item" onclick="showView('chat',this)">Ask FlyScout</div>
+    <div class="nav-item" onclick="showView('glossary',this)">Glossary</div>
     <div class="nav-item" onclick="showView('settings',this)">Settings</div>
   </nav>
   <div class="topbar-right">
@@ -203,6 +204,7 @@ a:hover{text-decoration:underline}
       <div class="stat-card"><div class="stat-val" id="st-predictions">—</div><div class="stat-label">Flywire corridors needing action</div><div class="stat-sub">Critical + high urgency</div></div>
     </div>
 
+    <div class="bd-card" style="margin-bottom:14px"><div class="bd-title">📰 This week <button class="s-btn" style="float:right;padding:4px 10px;font-size:11px" onclick="copyDigest()">Copy summary</button></div><div id="digest"></div></div>
     <div class="bd-card" style="margin-bottom:14px"><div class="bd-title">🗓 Coming up — effective in the next 12 months</div><div id="upcoming"></div></div>
 
     <div class="bd-grid">
@@ -219,7 +221,7 @@ a:hover{text-decoration:underline}
     <div class="page-sub">Every detected rule change, since Jan 2024 — newest first</div>
     <div class="fbar" id="cl-filters"></div>
     <div class="fbar" id="cl-filters2"></div>
-    <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px" id="cl-count"></div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px"><span id="cl-count"></span> <button class="s-btn" style="padding:3px 10px;font-size:11px;margin-left:8px" onclick="exportCL()">Download CSV</button></div>
     <div id="cl-list"></div>
   </div>
 
@@ -228,7 +230,7 @@ a:hover{text-decoration:underline}
     <div class="page-title">Rate Lines</div>
     <div class="page-sub">Individual interchange and scheme-fee lines, old vs new, with change in basis points</div>
     <div class="fbar" id="rl-filters"></div>
-    <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px" id="rl-count"></div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px"><span id="rl-count"></span> <button class="s-btn" style="padding:3px 10px;font-size:11px;margin-left:8px" onclick="exportRL()">Download CSV</button></div>
     <div id="rl-list"></div>
   </div>
 
@@ -314,6 +316,14 @@ a:hover{text-decoration:underline}
     </div>
   </div>
 
+  <!-- GLOSSARY -->
+  <div class="view" id="view-glossary">
+    <div class="page-title">Glossary</div>
+    <div class="page-sub">Plain-English definitions of the terms used in FlyScout</div>
+    <input class="fsearch" id="gl-q" placeholder="Search terms" style="margin-bottom:14px"/>
+    <div id="gl-list"></div>
+  </div>
+
   <!-- SETTINGS -->
   <div class="view" id="view-settings">
     <div class="page-title">Settings</div>
@@ -340,6 +350,10 @@ a:hover{text-decoration:underline}
       <button class="s-btn" onclick="handleDocUpload()">Read files</button>
       <button class="s-btn" style="background:#fff;color:var(--navy)" onclick="clearUploads()">Remove uploaded entries</button>
       <div class="s-status" id="doc-status" style="margin-top:8px">No uploads yet</div>
+    </div>
+    <div class="settings-card" style="max-width:720px">
+      <div class="s-label">Source health</div>
+      <div id="src-health" style="font-size:12px;color:var(--text-muted)">Loading…</div>
     </div>
     <div class="settings-card">
       <div class="s-label">Data source</div>
@@ -375,16 +389,24 @@ function fmtDate(d){if(!d)return '—';const t=new Date(d+(d.length===10?'T00:00
 function allLog(){return CHANGES.concat(STRIPE,UPLOADS);}
 function marketMatches(c,m){return c.market===m||(Array.isArray(c.markets_affected)&&c.markets_affected.includes(m));}
 
+// Larger, more reliable browser storage (IndexedDB). localStorage is only ~5 MB and silently fails on big files.
+function idb(){return new Promise((ok,no)=>{const r=indexedDB.open('flyscout',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});}
+async function idbSet(k,v){try{const d=await idb();return await new Promise((ok,no)=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>ok(true);t.onerror=()=>no(t.error);});}catch(e){return false;}}
+async function idbGet(k){try{const d=await idb();return await new Promise((ok)=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(undefined);});}catch(e){return undefined;}}
+
 async function loadStripeData(){
   let u=null,l=null;
   try{const r=await fetch('data/stripe-updates.json');if(r.ok)u=await r.json();}catch(e){}
   try{const r=await fetch('data/stripe-rate-lines.json');if(r.ok)l=await r.json();}catch(e){}
-  try{
+  if(!u){u=await idbGet('stripe_updates');}
+  if(!l){l=await idbGet('stripe_lines');}
+  try{  // older builds kept data in localStorage - still read it so nothing is lost
     if(!u){const t=localStorage.getItem('fs_stripe_updates');if(t)u=JSON.parse(t);}
     if(!l){const t=localStorage.getItem('fs_stripe_lines');if(t)l=JSON.parse(t);}
   }catch(e){}
   applyStripe(u,l);
-  try{const t=localStorage.getItem('fs_uploads');UPLOADS=t?JSON.parse(t):[];}catch(e){UPLOADS=[];}
+  UPLOADS=(await idbGet('uploads'))||[];
+  if(!UPLOADS.length){try{const t=localStorage.getItem('fs_uploads');UPLOADS=t?JSON.parse(t):[];}catch(e){UPLOADS=[];}}
 }
 function applyStripe(u,l){
   const ents=u?(Array.isArray(u)?u:(u.items||u.entries||u.changes||[])):[];
@@ -630,6 +652,101 @@ function clMatches(c){
   if(CLF.q && !((c.title||'')+' '+(c.summary||'')).toLowerCase().includes(CLF.q.toLowerCase())) return false;
   return true;
 }
+// ── WHY IT MATTERS (rule-based, no AI) ───────────────────────────
+function whyMatters(c){
+  const parts=[];
+  const ft=c.fee_type||feeOf(c);
+  if(c.cnp) parts.push('applies to card-not-present payments, which is nearly all of Flywire\'s volume');
+  if(ft==='cross_border'||/cross-border|cross border|interregional/i.test((c.title||'')+(c.summary||''))) parts.push('cross-border is Flywire\'s core flow');
+  const v=vertsOf(c).filter(x=>['education','healthcare','travel'].includes(x));
+  if(v.length) parts.push('touches '+v.join(' / ')+', a Flywire vertical');
+  if(feeOf(c)==='scheme') parts.push('scheme fees are usually passed on by acquirers on top of interchange, so check cost-plus contracts');
+  else if(feeOf(c)==='interchange') parts.push('interchange is the biggest part of card acceptance cost');
+  if(feeOf(c)==='surcharge') parts.push('affects whether costs can be passed to payers');
+  if(c.effective_date && c.effective_date>new Date().toISOString().slice(0,10)) parts.push('not yet in force — review pricing before '+fmtDate(c.effective_date));
+  if(!parts.length) return 'review for impact on Flywire pricing and acquirer costs.';
+  const t=parts.join('; ');return t.charAt(0).toUpperCase()+t.slice(1)+'. (Rule-based note, please verify.)';
+}
+
+// ── DIGEST ────────────────────────────────────────────────────────
+function digestData(){
+  const now=Date.now(), week=new Date(now-7*864e5).toISOString(), today=new Date().toISOString().slice(0,10), in30=new Date(now+30*864e5).toISOString().slice(0,10);
+  const log=allLog();
+  return {
+    fresh:log.filter(c=>(c.detected_at||'')>=week).slice(0,10),
+    soon:log.filter(c=>c.effective_date&&c.effective_date>=today&&c.effective_date<=in30).sort((a,b)=>a.effective_date.localeCompare(b.effective_date)).slice(0,10),
+    unverified:log.filter(c=>c.reviewed===false||c.reviewed===undefined&&c.auto_detected).length
+  };
+}
+function renderDigest(){
+  const el=document.getElementById('digest');if(!el)return;
+  const d=digestData();
+  const li=c=>`<div style="padding:4px 0;font-size:12px"><span class="badge b-market">${esc(c.market)}</span> <span class="badge ${feeClass(c)}">${esc(feeLabel(c))}</span> ${esc((c.title||'').slice(0,100))}</div>`;
+  el.innerHTML=`<div style="font-size:11px;font-weight:800;text-transform:uppercase;color:var(--text-faint);margin:4px 0">New or added in the last 7 days (${d.fresh.length})</div>${d.fresh.map(li).join('')||'<div style="font-size:12px;color:var(--text-muted)">Nothing new.</div>'}
+  <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:var(--text-faint);margin:10px 0 4px">Taking effect in the next 30 days (${d.soon.length})</div>${d.soon.map(li).join('')||'<div style="font-size:12px;color:var(--text-muted)">Nothing in the next 30 days.</div>'}
+  <div style="font-size:12px;color:var(--text-muted);margin-top:10px">${d.unverified} entries still unverified.</div>`;
+}
+function copyDigest(){
+  const d=digestData();const f=c=>`• [${c.market}] ${feeLabel(c)} — ${(c.title||'').slice(0,120)}`;
+  const txt=`FlyScout weekly summary (${new Date().toISOString().slice(0,10)})\n\nNew in the last 7 days (${d.fresh.length}):\n${d.fresh.map(f).join('\n')||'• none'}\n\nTaking effect in the next 30 days (${d.soon.length}):\n${d.soon.map(c=>f(c)+' (effective '+c.effective_date+')').join('\n')||'• none'}\n\n${d.unverified} entries still unverified.`;
+  (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>alertToast('Summary copied'),()=>{prompt('Copy this summary:',txt);});
+}
+function alertToast(m){const b=document.getElementById('fs-error');b.style.display='block';b.style.background='#ECFDF5';b.style.color='#065F46';b.textContent=m;setTimeout(()=>{b.style.display='none';b.style.background='';b.style.color='';},1800);}
+
+// ── CSV EXPORT ────────────────────────────────────────────────────
+function csvCell(v){v=Array.isArray(v)?v.join('; '):(v==null?'':String(v));return '"'+v.replace(/"/g,'""')+'"';}
+function downloadCSV(name,rows,cols){
+  const out=[cols.join(',')].concat(rows.map(r=>cols.map(k=>csvCell(r[k])).join(','))).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+out],{type:'text/csv'}));a.download=name+'-'+new Date().toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+function exportCL(){
+  const rows=allLog().filter(clMatches).map(c=>({date:entryDate(c),date_kind:entryDateKind(c),market:c.market,network:c.network,fee_type:feeLabel(c),card_type:cardOf(c),verticals:vertsOf(c),cnp:c.cnp,title:c.title,summary:c.summary,effective_date:c.effective_date||'',source:c.source_name,url:c.source_url,verified:c.reviewed===true?'yes':'no'}));
+  downloadCSV('flyscout-change-log',rows,Object.keys(rows[0]||{date:1}));
+}
+function exportRL(){
+  const rows=filteredRateLines().map(r=>({markets:(r.markets_affected||r.markets||[]),network:r.network,fee_type:FEE_LABELS[feeOf(r)]||feeOf(r),line:r.name,old:r.old_raw,new:r.new_raw,delta_bps:r.delta_bps,effective_date:r.effective_date,removed:r.removed?'yes':''}));
+  downloadCSV('flyscout-rate-lines',rows,Object.keys(rows[0]||{line:1}));
+}
+
+// ── GLOSSARY ──────────────────────────────────────────────────────
+const GLOSSARY=[
+ ['Interchange','A fee the merchant\'s bank (acquirer) pays the cardholder\'s bank (issuer) on every card payment. Usually the biggest part of card acceptance cost. Set by the card network or capped by a regulator.'],
+ ['Scheme fee (network fee)','A fee the card network itself (Visa, Mastercard, Amex) charges banks for using its network. It is separate from interchange and is often a percentage of volume or a fixed amount per transaction.'],
+ ['Assessment','A scheme fee charged as a percentage of card volume, for example a fee on all Mastercard volume an acquirer processes.'],
+ ['Acquirer','The bank or payment company that accepts card payments on behalf of a merchant, such as Stripe or Adyen.'],
+ ['Issuer','The bank that gave the card to the cardholder.'],
+ ['CNP (card not present)','A payment where the card is not physically present, such as online or by phone. Almost all of Flywire\'s volume. CNP payments usually cost more than in-person payments.'],
+ ['Cross-border fee','An extra fee when the card was issued in a different country from the merchant. Core to Flywire, which collects international payments.'],
+ ['Surcharge','An extra charge a merchant adds to a card payment to cover acceptance cost. Banned or capped in some markets, such as Australia from 1 Oct 2026.'],
+ ['Cost-plus (interchange++) pricing','A pricing model where the acquirer passes interchange and scheme fees through at cost and adds its own markup. Network cost changes flow straight to the customer.'],
+ ['Basis point (bps)','One hundredth of one percent. 0.01% = 1 bps; 1.50% = 150 bps.'],
+ ['Authorization fee / excessive retries','Fees charged per authorization request, or for too many retries of declined payments.'],
+ ['Tokenization / Digital Commerce fee','Fees for using tokens, stored credentials and related Visa and Mastercard services on online payments.'],
+ ['Chargeback / dispute fee','Fees linked to a cardholder disputing a payment.'],
+ ['MCC (merchant category code)','A four-digit code for a merchant\'s business type, such as 8220 for colleges and universities. Fees often differ by MCC.'],
+ ['Merchant vertical','A business sector such as education, healthcare or travel, used in FlyScout to filter changes.'],
+ ['Published vs effective date','Published date: when the change was announced. Effective date: when it starts to apply. Detected date: when FlyScout first saw it.'],
+ ['Unverified','FlyScout found this entry automatically or from an upload and nobody has checked it against the source yet.']
+];
+function renderGlossary(){
+  const el=document.getElementById('gl-list');if(!el)return;
+  const q=(document.getElementById('gl-q').value||'').toLowerCase();
+  el.innerHTML=GLOSSARY.filter(g=>!q||(g[0]+' '+g[1]).toLowerCase().includes(q)).map(g=>`<div class="chg-card"><div class="chg-title">${esc(g[0])}</div><div class="chg-summary">${esc(g[1])}</div></div>`).join('')||'<div class="empty"><p>No matching terms.</p></div>';
+}
+document.addEventListener('input',e=>{if(e.target&&e.target.id==='gl-q')renderGlossary();});
+
+// ── SOURCE HEALTH ─────────────────────────────────────────────────
+async function renderSourceHealth(){
+  const el=document.getElementById('src-health');if(!el)return;
+  try{
+    const r=await fetch('data/snapshots.json');const j=await r.json();
+    const ids=Object.keys(j);
+    if(!ids.length){el.textContent='No checks recorded yet.';return;}
+    el.innerHTML=ids.sort().map(id=>{const v=j[id]||{};const f=v.consecutive_failures||0;
+      return `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border-soft)"><span style="font-family:var(--fm)">${esc(id)}</span><span>${v.checked_at?'checked '+timeAgo(v.checked_at):'never checked'} · ${f?`<strong style="color:#B91C1C">${f} failures in a row</strong>`:'<span style="color:#15803D">OK</span>'}</span></div>`;}).join('');
+  }catch(e){el.textContent='Could not read source health.';}
+}
+
 function renderUpcoming(){
   const el=document.getElementById('upcoming'); if(!el) return;
   const today=new Date().toISOString().slice(0,10);
@@ -694,6 +811,7 @@ function renderChangeLog() {
       <div class="chg-title">${esc(c.title)}</div>
       <div class="chg-summary">${esc(c.summary)}</div>
       ${st && c.effective_date ? `<div style="font-size:11.5px;color:var(--text-muted);margin-bottom:8px">Effective: <strong>${fmtDate(c.effective_date)}</strong></div>` : ''}
+      <div style="font-size:11.5px;color:var(--teal-dark);margin-bottom:8px">💡 <strong>Why it matters to Flywire:</strong> ${esc(whyMatters(c))}</div>
       ${(c.old_value || c.new_value) ? `<div class="chg-diff">
         <div class="diff-box diff-old"><div class="diff-label">Before</div>${esc(c.old_value || '—')}</div>
         <div class="diff-box diff-new"><div class="diff-label">After</div>${esc(c.new_value || '—')}</div>
@@ -721,6 +839,19 @@ function rlDelta(r){
   const v = Math.round(d*100)/100;
   return `<span class="${v>0?'rl-up':v<0?'rl-down':''}">${v>0?'+':''}${v} bps</span>`;
 }
+function filteredRateLines(){
+  const q=RLF.q.toLowerCase();
+  return RATELINES.filter(r=>{
+    const ms=r.markets_affected||r.markets||[r.market];
+    if(RLF.market!=='all'&&!ms.includes(RLF.market))return false;
+    if(RLF.network!=='all'&&r.network!==RLF.network)return false;
+    if(RLF.fee!=='all'&&(FEE_LABELS[feeOf(r)]||feeOf(r))!==RLF.fee)return false;
+    if(RLF.change==='changed'&&(r.unchanged||r.removed))return false;
+    if(RLF.change==='removed'&&!r.removed)return false;
+    if(q&&!JSON.stringify(r).toLowerCase().includes(q))return false;
+    return true;
+  });
+}
 function renderRateLines(){
   const f=document.getElementById('rl-filters'), el=document.getElementById('rl-list'), cnt=document.getElementById('rl-count');
   if(!f) return;
@@ -742,17 +873,7 @@ function renderRateLines(){
     bind('rl-m','market');bind('rl-n','network');bind('rl-f','fee');bind('rl-c','change');
     document.getElementById('rl-q').oninput=e=>{RLF.q=e.target.value;RLF.limit=300;renderRateLines();};
   }
-  const q=RLF.q.toLowerCase();
-  const rows=RATELINES.filter(r=>{
-    const ms=r.markets_affected||r.markets||[r.market];
-    if(RLF.market!=='all'&&!ms.includes(RLF.market))return false;
-    if(RLF.network!=='all'&&r.network!==RLF.network)return false;
-    if(RLF.fee!=='all'&&(FEE_LABELS[feeOf(r)]||feeOf(r))!==RLF.fee)return false;
-    if(RLF.change==='changed'&&(r.unchanged||r.removed))return false;
-    if(RLF.change==='removed'&&!r.removed)return false;
-    if(q&&!JSON.stringify(r).toLowerCase().includes(q))return false;
-    return true;
-  });
+  const rows=filteredRateLines();
   cnt.textContent=`${rows.length} of ${RATELINES.length} lines`;
   const shown=rows.slice(0,RLF.limit);
   const nm=r=>esc(r.name||r.line||r.fee_name||r.label||r.description||r.title||'');
@@ -866,13 +987,13 @@ async function handleDocUpload(){
       cands.forEach(c=>{if(!ids.has(c.id)){UPLOADS.push(c);added++;}});
     }catch(e){failed.push(f.name+' ('+e.message+')');}
   }
-  try{localStorage.setItem('fs_uploads',JSON.stringify(UPLOADS));}catch(e){failed.push('could not save to browser storage');}
+  if(!(await idbSet('uploads',UPLOADS))) failed.push('could not save to browser storage');
   document.getElementById('cl-filters2').dataset.built='';
   renderAll();
   st.textContent=`Added ${added} possible fee changes.`+(failed.length?' Problems: '+failed.join('; '):'')+' Review them in the Change Log (Source: Uploaded file).';
 }
 function renderUploadStatus(){const el=document.getElementById('doc-status');if(el&&UPLOADS.length&&!/Added|Reading/.test(el.textContent))el.textContent=UPLOADS.length+' uploaded entries saved in this browser';}
-function clearUploads(){UPLOADS=[];try{localStorage.removeItem('fs_uploads');}catch(e){}document.getElementById('cl-filters2').dataset.built='';document.getElementById('doc-status').textContent='Uploaded entries removed';renderAll();}
+function clearUploads(){UPLOADS=[];idbSet('uploads',[]);try{localStorage.removeItem('fs_uploads');}catch(e){}document.getElementById('cl-filters2').dataset.built='';document.getElementById('doc-status').textContent='Uploaded entries removed';renderAll();}
 
 // ── STRIPE FILE LOADER (browser-only) ─────────────────────────────
 function renderStripeSettings(){
@@ -890,13 +1011,14 @@ function handleStripeFiles(){
   };r.readAsText(f);});
 }
 function finishStripeLoad(u,l){
-  try{ if(u)localStorage.setItem('fs_stripe_updates',JSON.stringify(u)); }catch(e){}
-  try{ if(l)localStorage.setItem('fs_stripe_lines',JSON.stringify(l)); }catch(e){document.getElementById('stripe-status').textContent='Loaded, but the rate-lines file is too big to remember after refresh';}
+  if(u) idbSet('stripe_updates',u);
+  if(l) idbSet('stripe_lines',l);
   applyStripe(u||{entries:STRIPE},l||RATELINES);
   document.getElementById('cl-filters2').dataset.built='';document.getElementById('rl-filters').dataset.built='';
   renderAll();
 }
 function clearStripe(){
+  idbSet('stripe_updates',null);idbSet('stripe_lines',null);
   try{localStorage.removeItem('fs_stripe_updates');localStorage.removeItem('fs_stripe_lines');}catch(e){}
   STRIPE=[];RATELINES=[];
   document.getElementById('cl-filters2').dataset.built='';document.getElementById('rl-filters').dataset.built='';
@@ -1990,6 +2112,9 @@ function updateLivePill() {
 function renderAll() {
   renderDashboard();
   renderUpcoming();
+  renderDigest();
+  renderGlossary();
+  renderSourceHealth();
   renderChangeLog();
   renderRateLines();
   renderStripeSettings();
