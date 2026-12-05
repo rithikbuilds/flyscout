@@ -345,6 +345,8 @@ a:hover{text-decoration:underline}
   <div class="view" id="view-predictions">
     <div class="page-title">Predictions</div>
     <div class="page-sub">Flywire-specific — grounded in your cross-border CNP corridors across education, healthcare &amp; travel · sourced from verified regulatory evidence</div>
+    <div id="pred-cal"></div>
+    <div style="font-size:13px;font-weight:800;color:var(--navy);margin:18px 0 8px">Standing regulatory watch</div>
     <div id="pred-list"></div>
   </div>
 
@@ -1363,7 +1365,32 @@ function toggleActioned(id) {
   renderPredictions();
 }
 
+let PREDM=null;
+function pickMonth(m){PREDM=PREDM===m?null:m;renderForwardCalendar();}
+function renderForwardCalendar(){
+  const el=document.getElementById('pred-cal');if(!el)return;
+  const log=realLog().filter(c=>c.effective_date);
+  const today=new Date().toISOString().slice(0,10);
+  const MK=['US','UK','EU','AU','SG','CA','JP','APAC','GLOBAL'];
+  const months=[];const d0=new Date();for(let i=0;i<12;i++){const d=new Date(Date.UTC(d0.getUTCFullYear(),d0.getUTCMonth()+i,1));months.push(d.toISOString().slice(0,7));}
+  const inM=m=>log.filter(c=>c.effective_date.slice(0,7)===m&&c.effective_date>=today.slice(0,7)+'-01');
+  const upcoming=log.filter(c=>c.effective_date>=today);
+  const dated=log.length,aprOct=log.filter(c=>['04','10'].includes(c.effective_date.slice(5,7))).length;
+  const hi=upcoming.filter(c=>priorityOf(c).level==='High').length;
+  const cell=(L,mk)=>{const n=L.filter(c=>c.market===mk).length;const h=L.filter(c=>c.market===mk&&priorityOf(c).level==='High').length;
+    return n?`<td style="text-align:center;font-weight:700;background:${h?'#FEE2E2':'#F1F5F9'};color:${h?'#991B1B':'#334155'}">${n}</td>`:'<td style="text-align:center;color:#CBD5E1">·</td>';};
+  let last=-1;months.forEach((m,i)=>{if(inM(m).length)last=i;});const shownM=months.slice(0,Math.max(6,last+2));
+  const rows=shownM.map(m=>{const L=inM(m);const lbl=new Date(m+'-01T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});
+    return `<tr onclick="pickMonth('${m}')" style="cursor:pointer${PREDM===m?';outline:2px solid var(--teal)':''}"><td style="font-weight:700;white-space:nowrap">${lbl}</td>${MK.map(k=>cell(L,k)).join('')}<td style="text-align:center;font-weight:800">${L.length||'·'}</td></tr>`;}).join('');
+  const sel=PREDM?inM(PREDM).sort((a,b)=>priorityOf(b).score-priorityOf(a).score):[];
+  el.innerHTML=`<div class="card" style="margin-bottom:6px"><div style="font-weight:700;font-size:14px;margin-bottom:2px">Forward calendar — what is already confirmed to land</div>
+  <div style="font-size:12px;color:var(--text-muted);line-height:1.6;margin-bottom:10px">${upcoming.length} confirmed changes take effect from today onward, <strong>${hi} of them High priority</strong>. Red cells hold at least one High-priority change. Click a month to list it. This is built only from announced effective dates, not guesses.</div>
+  <div style="overflow-x:auto"><table class="rl-table"><thead><tr><th>Effective month</th>${MK.map(k=>`<th style="text-align:center">${k}</th>`).join('')}<th style="text-align:center">Total</th></tr></thead><tbody>${rows}</tbody></table></div>
+  ${sel.length?`<div style="margin-top:12px">${sel.map(c=>`<div onclick="openEntry('${esc(c.id)}')" style="cursor:pointer;display:flex;gap:8px;align-items:baseline;padding:6px 0;border-top:1px solid var(--border-soft);font-size:12px">${priBadge(c)}<span class="badge b-market">${esc(c.market)}</span><span style="min-width:84px;font-weight:700">${fmtDate(c.effective_date)}</span><span>${esc((c.title||'').slice(0,120))}</span></div>`).join('')}</div>`:''}
+  <div style="margin-top:12px;font-size:12px;color:var(--text-muted);line-height:1.6"><strong>Rhythm to plan around:</strong> ${dated?`${aprOct} of ${dated} dated changes (${Math.round(aprOct/dated*100)}%) take effect in April or October`:'no dated changes loaded'}. The networks usually announce months ahead, so a quiet month on this calendar is a prompt to check the sources, not proof that nothing is coming.</div></div>`;
+}
 function renderPredictions() {
+  renderForwardCalendar();
   const el = document.getElementById('pred-list');
   if (!el) return;
 
@@ -2409,6 +2436,7 @@ function renderAll() {
   renderSourceHealth();
   renderChangeLog();
   renderRateLines();
+  renderForwardCalendar();
   renderStripeSettings();
   renderUploadStatus();
   renderPredictions();
