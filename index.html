@@ -194,7 +194,7 @@ a:hover{text-decoration:underline}
   <!-- DASHBOARD -->
   <div class="view active" id="view-dashboard">
     <div class="page-title">Card Network Rule Tracker</div>
-    <div class="page-sub">Interchange &amp; surcharge rule changes across US, UK, EU, Australia, Singapore, Canada, Japan — Visa &amp; Mastercard</div>
+    <div class="page-sub">Interchange &amp; surcharge rule changes across US, UK, EU, Australia, Singapore, Canada, Japan — Visa, Mastercard &amp; American Express</div>
 
     <div class="stats">
       <div class="stat-card"><div class="stat-val" id="st-total">—</div><div class="stat-label">Rule changes tracked</div><div class="stat-sub">Since Jan 2024</div></div>
@@ -202,6 +202,8 @@ a:hover{text-decoration:underline}
       <div class="stat-card"><div class="stat-val" id="st-lastcheck">—</div><div class="stat-label">Last automated check</div><div class="stat-sub" id="st-lastcheck-sub">Runs 3x daily via GitHub Actions</div></div>
       <div class="stat-card"><div class="stat-val" id="st-predictions">—</div><div class="stat-label">Flywire corridors needing action</div><div class="stat-sub">Critical + high urgency</div></div>
     </div>
+
+    <div class="bd-card" style="margin-bottom:14px"><div class="bd-title">🗓 Coming up — effective in the next 12 months</div><div id="upcoming"></div></div>
 
     <div class="bd-grid">
       <div class="bd-card"><div class="bd-title">📍 By Market</div><div id="bd-market"></div></div>
@@ -406,7 +408,7 @@ async function loadData() {
     const predsData   = await predsRes.json();
     const ratesData   = ratesRes.ok ? await ratesRes.json() : {};
 
-    CHANGES  = changesData.changes || [];
+    CHANGES  = (changesData.changes || []).map(enrichTracker);
     META     = changesData._meta   || {};
     LIVE_RATES = ratesData.rates   || {};
 
@@ -628,6 +630,19 @@ function clMatches(c){
   if(CLF.q && !((c.title||'')+' '+(c.summary||'')).toLowerCase().includes(CLF.q.toLowerCase())) return false;
   return true;
 }
+function renderUpcoming(){
+  const el=document.getElementById('upcoming'); if(!el) return;
+  const today=new Date().toISOString().slice(0,10);
+  const end=new Date(Date.now()+365*864e5).toISOString().slice(0,10);
+  const items=allLog().filter(c=>c.effective_date&&c.effective_date>=today&&c.effective_date<=end)
+    .sort((a,b)=>a.effective_date.localeCompare(b.effective_date)).slice(0,12);
+  if(!items.length){el.innerHTML='<div style="font-size:12px;color:var(--text-muted)">Nothing scheduled in the next 12 months in the loaded data.</div>';return;}
+  el.innerHTML=items.map(c=>`<div style="display:flex;gap:10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--border-soft);font-size:12px">
+    <span style="min-width:92px;font-weight:700">${fmtDate(c.effective_date)}</span>
+    <span class="badge b-market">${esc(c.market)}</span><span class="badge ${feeClass(c)}">${esc(feeLabel(c))}</span>
+    <span style="color:var(--text)">${esc((c.title||'').slice(0,110))}</span></div>`).join('');
+}
+
 function renderChangeLog() {
   renderFilters();
   const el = document.getElementById('cl-list');
@@ -744,6 +759,18 @@ function renderRateLines(){
   el.innerHTML=`<div style="overflow-x:auto"><table class="rl-table"><thead><tr><th>Market</th><th>Network</th><th>Fee</th><th>Line</th><th>Old</th><th>New</th><th>Change</th><th>Effective</th></tr></thead><tbody>${
     shown.map(r=>`<tr><td>${esc((r.markets_affected||r.markets||[r.market]).join(', '))}</td><td>${esc(r.network)}</td><td>${esc(FEE_LABELS[feeOf(r)]||feeOf(r))}</td><td>${nm(r)}${r.removed?' <span class="badge b-upcoming">removed</span>':''}</td><td>${esc(r.old_raw||'—')}</td><td>${esc(r.new_raw||'—')}</td><td>${rlDelta(r)}</td><td>${fmtDate(r.effective_date)}</td></tr>`).join('')
   }</tbody></table></div>${rows.length>shown.length?`<button class="s-btn" style="margin-top:10px" onclick="RLF.limit+=300;renderRateLines()">Show 300 more</button>`:''}`;
+}
+
+// Older tracker entries have no card type / vertical / fee type. Derive them from the
+// entry text with the same keyword rules the uploader uses, so every filter works on all data.
+function enrichTracker(c){
+  if(c.card_type && c.verticals && c.fee_type) return c;
+  const tl=((c.title||'')+' '+(c.summary||'')).toLowerCase();
+  const out=Object.assign({},c);
+  if(!out.card_type) out.card_type=topKey(tl,KW.card)||'unspecified';
+  if(!out.verticals) out.verticals=allKeys(tl,KW.vert);
+  if(!out.fee_type) out.fee_type=topKey(tl,KW.fee)||c.category;
+  return out;
 }
 
 // ── DOCUMENT UPLOAD (browser-only text extraction) ───────────────
@@ -1962,6 +1989,7 @@ function updateLivePill() {
 // ── INIT ──────────────────────────────────────────────────────────
 function renderAll() {
   renderDashboard();
+  renderUpcoming();
   renderChangeLog();
   renderRateLines();
   renderStripeSettings();
@@ -1973,7 +2001,7 @@ function renderAll() {
 
 loadKeyIntoUI();
 loadData();
-addChatMsg('ai', `Hi — I'm FlyScout. I track Visa &amp; Mastercard interchange and CNP surcharge rule changes across US, UK, EU, Australia, Singapore, Canada, and Japan.\n\nAsk me anything, and I'll search tracked data first — then the live web if needed.`);
+addChatMsg('ai', `Hi — I'm FlyScout. I track Visa &amp; Mastercard interchange and CNP surcharge rule changes across US, UK, EU, Australia, Singapore, Canada, and Japan.\n\nAsk me anything, and I'll search the tracked data first. Live web search only works if a Gemini key is set in Settings.`);
 </script>
 </body>
 </html>
