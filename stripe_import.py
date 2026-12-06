@@ -567,14 +567,20 @@ def build_entries(events, source_url, seen_at):
 
 
 def upsert(path, new_items, seen_at, key="id"):
-    """Keep first_seen_at; mark items missing from the new copy instead of
-    deleting them; return merged list."""
-    old = {}
+    """File version of merge_items (used by the command line)."""
+    old_list = []
     if os.path.exists(path):
         try:
-            old = {x[key]: x for x in json.load(open(path, encoding="utf-8")).get("items", [])}
+            old_list = json.load(open(path, encoding="utf-8")).get("items", [])
         except (json.JSONDecodeError, OSError):
-            old = {}
+            old_list = []
+    return merge_items(old_list, new_items, seen_at, key)
+
+
+def merge_items(old_list, new_items, seen_at, key="id"):
+    """Keep first_seen_at; mark items missing from the new copy instead of
+    deleting them; return merged list."""
+    old = {x[key]: x for x in (old_list or []) if key in x}
     merged, seen = [], set()
     for it in new_items:
         seen.add(it[key])
@@ -586,6 +592,26 @@ def upsert(path, new_items, seen_at, key="id"):
             it["status"] = "no_longer_listed"
             merged.append(it)
     return merged
+
+
+def run_text(text, source_url="", old_entries=None, old_lines=None):
+    """Whole import from pasted page text. Used by the FlyScout page (in the
+    browser, via Pyodide) and usable from any script. Returns a JSON string:
+    {"entries": [...], "lines": [...], "report": {...}, "events": n}."""
+    seen_at = now_iso()
+    text = (text or "").replace("\u00a0", " ").replace("&nbsp;", " ")
+    lines = text.split("\n")
+    report = {"malformed_rows": 0, "skipped_out_of_scope": 0, "rows_without_date": 0,
+              "rate_lines_out_of_scope": 0}
+    recents = parse_recent(lines)
+    events = merge_recent(parse_summary_tables(lines, report), recents)
+    entries = build_entries(events, source_url, seen_at)
+    rate_lines = parse_detail(lines, report, seen_at)
+    return json.dumps({
+        "entries": merge_items(old_entries, entries, seen_at) if entries else (old_entries or []),
+        "lines": merge_items(old_lines, rate_lines, seen_at) if rate_lines else (old_lines or []),
+        "found_entries": len(entries), "found_lines": len(rate_lines),
+        "report": report, "events": len(events)}, ensure_ascii=False)
 
 
 def main():

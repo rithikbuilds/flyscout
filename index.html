@@ -393,7 +393,14 @@ a:hover{text-decoration:underline}
       <div class="s-note">Get a free key at <a href="https://aistudio.google.com" target="_blank">aistudio.google.com</a>. Stored only in your browser. Clicking "Save &amp; Test" makes one real request to Gemini to confirm the key actually works before marking it as configured — typing alone doesn't count.</div>
     </div>
     <div class="settings-card" style="max-width:720px">
-      <div class="s-label">Stripe / Fiserv network cost data (private)</div>
+      <div class="s-label">Paste Stripe's "Network cost updates" page</div>
+      <div style="font-size:12.5px;color:var(--text-muted);line-height:1.7;margin-bottom:8px"><strong>1.</strong> Open Stripe's <em>Network cost updates</em> page. <strong>2.</strong> Click <em>Copy for LLM</em>. <strong>3.</strong> Paste below and press Import. Re-pasting a newer copy is safe: it adds what is new and keeps what you already have. The text is read inside your browser and never uploaded.</div>
+      <textarea id="stripe-paste" class="fsearch" rows="6" style="width:100%;box-sizing:border-box" placeholder="Paste the whole page text here..."></textarea>
+      <div style="margin-top:8px"><button class="s-btn" onclick="importPasted()">Import pasted text</button></div>
+      <div class="s-status" id="stripe-paste-status" style="margin-top:8px"></div>
+    </div>
+    <div class="settings-card" style="max-width:720px">
+      <div class="s-label">Or load Stripe / Fiserv files (private)</div>
       <div style="font-size:12.5px;color:var(--text-muted);line-height:1.7;margin-bottom:8px">Load the files one at a time (or both together): <code>stripe-updates.json</code> and <code>stripe-rate-lines.json</code> (made by <code>stripe_import.py</code>). Data stays in <strong>this browser only</strong> and is never uploaded.</div>
       <input type="file" id="stripe-files" accept=".json" multiple style="margin-bottom:8px"/>
       <button class="s-btn" onclick="handleStripeFiles()">Load files</button>
@@ -1218,6 +1225,37 @@ function clearUploads(){UPLOADS=[];idbSet('uploads',[]);try{localStorage.removeI
 function renderStripeSettings(){
   const el=document.getElementById('stripe-status'); if(!el) return;
   el.textContent = STRIPE.length||RATELINES.length ? `Loaded: ${STRIPE.length} updates, ${RATELINES.length} rate lines` : 'Nothing loaded';
+}
+let _pyo=null;
+async function getPyodide(){
+  if(_pyo) return _pyo;
+  if(!window.loadPyodide){
+    await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js';sc.onload=ok;sc.onerror=()=>no(new Error('reader-download'));document.head.appendChild(sc);});
+  }
+  _pyo=await loadPyodide();return _pyo;
+}
+async function importPasted(){
+  const st=document.getElementById('stripe-paste-status');
+  const txt=document.getElementById('stripe-paste').value;
+  if(txt.trim().length<500){st.textContent='That looks too short. Paste the full page using Stripe\'s "Copy for LLM" button.';return;}
+  st.textContent='Reading the page... the first time this takes about 20 seconds.';
+  try{
+    const py=await getPyodide();
+    const code=await (await fetch('stripe_import.py?v='+Date.now())).text();
+    const oldU=await idbGet('stripe_updates'),oldL=await idbGet('stripe_lines');
+    const arr=x=>x?(Array.isArray(x)?x:(x.items||x.entries||[])):[];
+    py.globals.set('SRC',code);py.globals.set('TXT',txt);py.globals.set('OLDE',JSON.stringify(arr(oldU)));py.globals.set('OLDL',JSON.stringify(arr(oldL)));
+    const out=JSON.parse(await py.runPythonAsync(`
+import json,types
+m=types.ModuleType('stripe_import');exec(SRC,m.__dict__)
+m.run_text(TXT,'',json.loads(OLDE),json.loads(OLDL))`));
+    if(!out.found_entries&&!out.found_lines){st.textContent='I could not find Stripe\'s update tables in that text. Make sure you copied the whole page with "Copy for LLM".';return;}
+    finishStripeLoad({items:out.entries},{items:out.lines});
+    st.textContent=`Imported: ${out.found_entries} updates and ${out.found_lines} rate lines found. Now holding ${STRIPE.length} updates and ${RATELINES.length} rate lines (${out.report.skipped_out_of_scope} updates skipped as outside your 7 markets).`;
+    document.getElementById('stripe-paste').value='';
+  }catch(e){
+    st.textContent=(e&&e.message==='reader-download')?'Could not download the reader component (your network may block it). Use the file option below instead.':'Import failed: '+(e&&e.message||e);
+  }
 }
 function handleStripeFiles(){
   const files=[...document.getElementById('stripe-files').files];
