@@ -194,6 +194,18 @@ a:hover{text-decoration:underline}
   .chat-wrap{height:calc(100vh - 200px)}
 }
 
+
+#subnav{display:flex;gap:8px;flex-wrap:wrap;margin:-6px 0 18px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+#subnav:empty{display:none}
+.snchip{padding:6px 14px;border-radius:6px;font-size:13px;font-weight:500;color:var(--text-muted);cursor:pointer;border:1px solid transparent}
+.snchip:hover{color:var(--text);background:#fff}
+.snchip.on{background:#fff;border-color:var(--border);color:var(--navy);font-weight:600}
+.today-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:22px}
+.today-col .card{height:100%}
+.mini-h{font-size:12px;color:var(--text-muted);margin:2px 0 8px}
+.fresh-line{display:flex;align-items:center;gap:8px;font-size:13px;padding:3px 0}
+.fresh-line i{width:9px;height:9px;border-radius:50%;flex:none}
+@media (max-width:860px){.today-cols{grid-template-columns:1fr}}
 /* ── DESIGN POLISH: ink-teal desk look, one type family, quiet cards ── */
 :root{--navy:#0F2A33;--navy-deep:#081A20;--teal:#0E7C7B;--teal-light:#D5F0EE;--teal-dark:#0B6463;--bg-soft:#F2F6F6;--border:#D9E2E3;--border-soft:#E7EDEE;--text:#14292F;--text-muted:#55676C;--text-faint:#7F9094;--r:6px;--r2:10px;--shadow:none;--ff:'IBM Plex Sans',-apple-system,'Segoe UI',sans-serif;--fm:'IBM Plex Sans',-apple-system,'Segoe UI',sans-serif}
 body{font-size:14px;line-height:1.55;font-variant-numeric:tabular-nums}
@@ -241,13 +253,11 @@ body{font-size:14px;line-height:1.55;font-variant-numeric:tabular-nums}
   <div class="brand"><div class="brand-icon">⬡</div><span>FlyScout</span></div>
   <nav class="nav">
     <div class="nav-item active" onclick="showView('dashboard',this)">Today</div>
-    <div class="nav-item" onclick="showView('changelog',this)">All changes</div>
-    <div class="nav-item" onclick="showView('ratelines',this)">Rates</div>
-    <div class="nav-item" onclick="showView('trends',this)">Trends</div>
+    <div class="nav-item" onclick="go('processor')">Processor updates</div>
+    <div class="nav-item" onclick="go('market')">Market watch</div>
     <div class="nav-item" onclick="showView('predictions',this)">Coming up</div>
     <div class="nav-item" onclick="showView('chat',this)">Ask FlyScout</div>
     <div class="nav-item" onclick="showView('glossary',this)">Guide</div>
-    <div class="nav-item" onclick="showView('settings',this)">Update data</div>
   </nav>
   <div class="topbar-right">
     <div class="live-pill" id="live-pill"><div class="live-dot"></div><span id="live-pill-txt">Loading...</span></div>
@@ -255,21 +265,16 @@ body{font-size:14px;line-height:1.55;font-variant-numeric:tabular-nums}
 </header>
 
 <div class="wrap">
+  <div id="subnav"></div>
 
   <!-- DASHBOARD -->
   <div class="view active" id="view-dashboard">
     <div class="page-title">Today</div>
-    <div class="page-sub">What needs you right now, then what is coming. FlyScout tracks card fee changes (Visa, Mastercard, Amex) in US, UK, EU, Australia, Singapore, Canada and Japan.</div>
-
+    <div class="page-sub">What needs you now, and what is coming next.</div>
     <div id="todo"></div>
-
-    <details style="margin-bottom:14px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--text-muted);margin-bottom:8px">More detail: data freshness, who owns what, totals</summary>
-    <div id="fresh-bar"></div>
-    <div id="new-bar"></div>
-    <div id="mon-banner"></div>
-    <div id="act-summary"></div>
-
-    <div class="stats">
+    <div class="today-cols"><div id="col-proc"></div><div id="col-mkt"></div></div>
+    <div id="col-next"></div>
+    <div style="display:none"><div id="fresh-bar"></div><div id="new-bar"></div><div id="mon-banner"></div><div id="act-summary"></div>    <div class="stats">
       <div class="stat-card"><div class="stat-val" id="st-total">—</div><div class="stat-label">Rule changes tracked</div><div class="stat-sub" id="st-total-sub">Since Jan 2024</div></div>
       <div class="stat-card"><div class="stat-val" id="st-month">—</div><div class="stat-label">Taking effect in next 90 days</div><div class="stat-sub" id="st-month-sub">—</div></div>
       <div class="stat-card"><div class="stat-val" id="st-lastcheck">—</div><div class="stat-label">Last automated check</div><div class="stat-sub" id="st-lastcheck-sub">Runs 3x daily via GitHub Actions</div></div>
@@ -278,21 +283,7 @@ body{font-size:14px;line-height:1.55;font-variant-numeric:tabular-nums}
 
     </details>
 
-    <div class="bd-card" id="dash-empty" style="display:none;margin-bottom:14px"><div style="font-size:13px;line-height:1.7;color:var(--text-muted)"><strong style="color:var(--navy)">Nothing urgent in the tracked public sources.</strong><br>Network cost updates from Stripe, Fiserv and others are not public, so they show here only after they are loaded. Open <a href="#" onclick="showView('settings');return false">Settings</a> to load Stripe data or upload a document. Page changes the tracker could not read are under Change Log → <a href="#" onclick="setView('pages');showView('changelog');return false">Page changes to review</a>.</div></div>
-    <div class="bd-card" id="card-attn" style="margin-bottom:14px"><div class="bd-title">Needs attention <span style="font-weight:500;color:var(--text-faint);font-size:11px">— highest priority for Flywire</span></div><div id="attention"></div></div>
-    <div class="bd-card" id="card-week" style="margin-bottom:14px"><div class="bd-title">Latest updates <span style="font-weight:400;font-size:12px;color:var(--text-muted)">from every source, newest first</span> <button class="s-btn" style="float:right;padding:4px 10px;font-size:11px" onclick="copyDigest()">Copy summary</button></div><div id="digest"></div></div>
-    <div class="bd-card" id="card-up" style="margin-bottom:14px"><div class="bd-title">Coming up — effective in the next 12 months</div><div id="upcoming"></div></div>
-
-    <details style="margin-bottom:14px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--text-muted);margin-bottom:8px">More detail: exposure by market and vertical, breakdowns</summary>
-    <div class="bd-card" id="card-mx" style="margin-bottom:14px"><div class="bd-title">Exposure by market and vertical <span style="font-weight:500;color:var(--text-faint);font-size:11px">— High and Medium priority changes. Click a cell to open them.</span></div><div id="matrix"></div></div>
-
-    <div class="bd-grid">
-      <div class="bd-card"><div class="bd-title">By Market</div><div id="bd-market"></div></div>
-      <div class="bd-card"><div class="bd-title">By Network</div><div id="bd-network"></div></div>
-      <div class="bd-card"><div class="bd-title">By Category</div><div id="bd-category"></div></div>
-      <div class="bd-card"><div class="bd-title">By Trigger Type</div><div id="bd-trigger"></div></div>
-    </div>
-    </details>
+</div>
   </div>
 
   <!-- CHANGE LOG -->
@@ -388,6 +379,17 @@ body{font-size:14px;line-height:1.55;font-variant-numeric:tabular-nums}
       <div id="evt-count" style="font-size:11px;color:var(--text-faint)"></div>
     </div>
     <div id="evt-timeline"></div>
+    <div style="font-size:18px;font-weight:700;letter-spacing:-.01em;margin:30px 0 12px">Breakdown by market, vertical and network</div>
+
+    <div class="bd-card" id="card-mx" style="margin-bottom:14px"><div class="bd-title">Exposure by market and vertical <span style="font-weight:500;color:var(--text-faint);font-size:11px">— High and Medium priority changes. Click a cell to open them.</span></div><div id="matrix"></div></div>
+
+    <div class="bd-grid">
+      <div class="bd-card"><div class="bd-title">By Market</div><div id="bd-market"></div></div>
+      <div class="bd-card"><div class="bd-title">By Network</div><div id="bd-network"></div></div>
+      <div class="bd-card"><div class="bd-title">By Category</div><div id="bd-category"></div></div>
+      <div class="bd-card"><div class="bd-title">By Trigger Type</div><div id="bd-trigger"></div></div>
+    </div>
+    
   </div>
 
   <!-- PREDICTIONS -->
@@ -439,8 +441,8 @@ body{font-size:14px;line-height:1.55;font-variant-numeric:tabular-nums}
 
   <!-- SETTINGS -->
   <div class="view" id="view-settings">
-    <div class="page-title">Update data</div>
-    <div class="page-sub">Optional — FlyScout works fully without any keys configured</div>
+    <div class="page-title">Add or update data</div>
+    <div class="page-sub">Paste a Stripe or Adyen page, or upload a Fiserv deck or a PDF. Everything stays in your browser and is never uploaded.</div>
     <div class="settings-card">
       <div class="s-label">Gemini API Key (optional)</div>
       <input type="password" class="s-input" id="gemini-key-inp" placeholder="AIzaSy..." onkeydown="if(event.key==='Enter')saveAndTestGeminiKey()"/>
@@ -670,17 +672,54 @@ async function saveAndTestGeminiKey() {
 }
 
 // ── NAVIGATION ────────────────────────────────────────────────────
+const PRIVK=['stripe','adyen','upload'];
+const isPriv=c=>PRIVK.includes(srcKind(c));
+function go(group){CLF.scope=group;showView('changelog');setView('all');}
+function goAll(v){CLF.scope='all';showView('changelog');setView(v);}
+function renderSubnav(name){
+  const el=document.getElementById('subnav');if(!el)return;
+  const grp={changelog:CLF.scope==='all'?null:CLF.scope,ratelines:'processor',settings:'processor',trends:'market'}[name];
+  let it=[];
+  if(grp==='processor')it=[['Updates',"go('processor')",name==='changelog'],['Rate lines',"showView('ratelines')",name==='ratelines'],['Add or update data',"showView('settings')",name==='settings']];
+  else if(grp==='market')it=[['Changes',"go('market')",name==='changelog'],['Rate history',"showView('trends')",name==='trends']];
+  else if(name==='changelog'&&CLF.scope==='all')it=[['Processor updates only',"go('processor')",false],['Market watch only',"go('market')",false]];
+  el.innerHTML=it.map(x=>`<div class="snchip ${x[2]?'on':''}" onclick="${x[1]}">${x[0]}</div>`).join('');
+}
 function showView(name, el) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('view-' + name).classList.add('active');
-  if (!el) el = [...document.querySelectorAll('.nav-item')].find(n => (n.getAttribute('onclick')||'').includes("'"+name+"'"));
+  const _g={changelog:CLF.scope,ratelines:'processor',settings:'processor',trends:'market'}[name];
+  if (!el||_g) el = [...document.querySelectorAll('.nav-item')].find(n => (n.getAttribute('onclick')||'').includes(_g?"go('"+_g+"')":"'"+name+"'"));
   if (el) el.classList.add('active');
+  renderSubnav(name);
   if (name === 'ratelines') renderRateLines();
   if (name === 'trends') setTimeout(renderTrends, 30); // canvas needs to be visible first to size correctly
 }
 
 // ── DASHBOARD ─────────────────────────────────────────────────────
+function renderToday(){
+  const row=c=>`<div class="feed-row" onclick="openEntry('${esc(c.id)}')">${srcBadge(c)}<span class="badge b-market">${esc(c.market)}</span><span style="flex:1;min-width:160px">${esc((c.title||'').slice(0,90))}</span>${whenTag(c)}</div>`;
+  const log=realLog();
+  const proc=log.filter(isPriv).sort((a,b)=>fts(b).localeCompare(fts(a))).slice(0,5);
+  const mkt=log.filter(c=>!isPriv(c)).sort((a,b)=>entryDate(b).localeCompare(entryDate(a))).slice(0,5);
+  const fr=(t,n)=>{const iso=lastImport(t),d=daysAgo(iso);const col=iso==null||d>14?'#B42318':d>7?'#B54708':'#067647';return `<div class="fresh-line"><i style="background:${col}"></i><span><strong>${n}</strong> — ${iso==null?'not loaded in this browser':'last pasted '+agoText(iso)}</span></div>`;};
+  const upl=UPLOADS.length;
+  const pages=allLog().filter(isPage).length;
+  const scan=window._lastScan;
+  const pc=document.getElementById('col-proc'),mc=document.getElementById('col-mkt'),nx=document.getElementById('col-next');if(!pc)return;
+  pc.innerHTML=`<div class="card"><div class="bd-title">From your processors</div><div class="mini-h">Stripe, Adyen, Fiserv decks and your documents. You paste or upload these.</div>${fr('stripe_network_cost_updates','Stripe')}${fr('adyen_news','Adyen')}<div class="fresh-line"><i style="background:#8A989C"></i><span><strong>Documents</strong> — ${upl?upl+' item'+(upl>1?'s':'')+' from uploads':'none uploaded'}</span></div>
+    <div style="margin-top:10px">${proc.length?proc.map(row).join(''):'<div style="font-size:13px;color:var(--text-muted)">Nothing loaded yet.</div>'}</div>
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="s-btn" onclick="go('processor')">Open processor updates</button><button class="s-btn" style="background:#fff;color:var(--navy);border:1px solid var(--border)" onclick="showView('settings')">Add or update data</button></div></div>`;
+  mc.innerHTML=`<div class="card"><div class="bd-title">From the market</div><div class="mini-h">Found by automatic checks of regulators, Visa, Mastercard and Amex, plus researched notices.</div><div class="fresh-line"><i style="background:${scan&&daysAgo(scan)<=1?'#067647':'#B54708'}"></i><span><strong>Automatic check</strong> — ${scan?'last ran '+agoText(scan):'no check recorded'}</span></div>
+    <div style="margin-top:10px">${mkt.length?mkt.map(row).join(''):'<div style="font-size:13px;color:var(--text-muted)">No confirmed market changes yet.</div>'}</div>
+    ${pages?`<div style="font-size:12px;color:var(--text-muted);margin-top:8px">${pages} page-change alerts are waiting for a look.</div>`:''}
+    <div style="margin-top:12px"><button class="s-btn" onclick="go('market')">Open market watch</button></div></div>`;
+  const now=new Date().toISOString().slice(0,10),in90=new Date(Date.now()+90*864e5).toISOString().slice(0,10);
+  const nxt=log.filter(c=>c.effective_date&&c.effective_date>=now&&c.effective_date<=in90).sort((a,b)=>a.effective_date.localeCompare(b.effective_date));
+  nx.innerHTML=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div class="bd-title" style="margin:0">Coming up in the next 90 days</div><div><button class="s-btn" style="background:#fff;color:var(--navy);border:1px solid var(--border)" onclick="showView('predictions')">Full calendar</button> <button class="s-btn" style="background:#fff;color:var(--navy);border:1px solid var(--border)" onclick="copyDigest()">Copy weekly summary</button></div></div>
+    <div style="margin-top:8px">${nxt.length?nxt.slice(0,8).map(row).join('')+(nxt.length>8?`<div style="font-size:12px;color:var(--text-muted);padding-top:6px">and ${nxt.length-8} more in the full calendar</div>`:''):'<div style="font-size:13px;color:var(--text-muted)">Nothing is scheduled in the next 90 days in the loaded data.</div>'}</div></div>`;
+}
 function renderTodo(){
   const el=document.getElementById('todo');if(!el)return;
   const log=realLog(),rows=[];
@@ -688,14 +727,14 @@ function renderTodo(){
     if(iso==null)rows.push({lvl:2,t:`${n} data has not been loaded in this browser`,s:'Paste it so FlyScout can track those changes.',b:'Update data',g:"showView('settings')"});
     else if(d>7)rows.push({lvl:d>14?3:2,t:`${n} data is ${d} days old`,s:'Paste the latest page so new changes are not missed.',b:'Update data',g:"showView('settings')"});});
   const bad=window._monBad||[];
-  if(bad.length)rows.push({lvl:3,t:`${bad.length} automatic source${bad.length>1?'s are':' is'} not being checked`,s:'Changes there could be missed. See the red box under More detail.',b:'See which',g:"document.querySelector('#view-dashboard details').open=true"});
+  if(bad.length)rows.push({lvl:3,t:`${bad.length} automatic source${bad.length>1?'s are':' is'} not being checked`,s:'Changes there could be missed. Check the automatic checks in GitHub Actions.',b:'Open market watch',g:"go('market')"});
   const now=new Date().toISOString().slice(0,10),in30=new Date(Date.now()+30*864e5).toISOString().slice(0,10);
   const soon=log.filter(c=>c.effective_date&&c.effective_date>=now&&c.effective_date<=in30).length;
-  if(soon)rows.push({lvl:1,t:`${soon} change${soon>1?'s take':' takes'} effect in the next 30 days`,s:'These will hit costs first.',b:'See them',g:"showView('changelog');setView('upcoming')"});
+  if(soon)rows.push({lvl:1,t:`${soon} change${soon>1?'s take':' takes'} effect in the next 30 days`,s:'These will hit costs first.',b:'See them',g:"goAll('upcoming')"});
   const un=log.filter(isUntriaged).length;
-  if(un)rows.push({lvl:2,t:`${un} important change${un>1?'s have':' has'} no owner or decision yet`,s:'Open each one, pick a status and an owner.',b:'Assign owners',g:"showView('changelog');setView('untriaged')"});
+  if(un)rows.push({lvl:2,t:`${un} important change${un>1?'s have':' has'} no owner or decision yet`,s:'Open each one, pick a status and an owner.',b:'Assign owners',g:"goAll('untriaged')"});
   const nw=log.filter(isNew).length;
-  if(nw)rows.push({lvl:1,t:`${nw} new since you last looked`,s:'Added by a paste or an automatic check.',b:'Review',g:"showView('changelog');setView('new')",b2:'Mark all as seen',g2:'markSeen()'});
+  if(nw)rows.push({lvl:1,t:`${nw} new since you last looked`,s:'Added by a paste or an automatic check.',b:'Review',g:"goAll('new')",b2:'Mark all as seen',g2:'markSeen()'});
   const col={3:'#DC2626',2:'#D97706',1:'#2563EB'};
   el.innerHTML=`<div style="margin-bottom:22px"><div style="font-weight:700;font-size:18px;letter-spacing:-.01em">What needs you today</div>`+(rows.length?rows.sort((a,b)=>b.lvl-a.lvl).map(r=>`<div class="todo-row" style="border-left-color:${col[r.lvl]}"><div style="flex:1"><div class="t">${r.t}</div><div class="s">${r.s}</div></div><button class="s-btn" onclick="${r.g}">${r.b}</button>${r.b2?`<button class="s-btn" style="background:#fff;color:var(--navy);border:1px solid var(--border)" onclick="${r.g2}">${r.b2}</button>`:''}</div>`).join(''):`<div class="todo-row" style="border-left-color:#067647"><div class="t" style="color:#067647">You are all caught up. Data is fresh and nothing is waiting for you.</div></div>`)+`</div>`;
 }
@@ -710,9 +749,8 @@ function renderActionSummary(){
   el.innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">${t(untri,'High/Medium changes nobody has triaged','untriaged','#B91C1C')}${t(need,'Action required','openact','#B45309')}${t(asses,'Being assessed','openact','#475569')}${t(done,'Closed (done / not applicable)','all','#15803D')}</div>`;
 }
 function renderDashboard() {
-  renderActionSummary();
-  renderFreshness();
   renderTodo();
+  renderToday();
   const total = realLog().length;
   document.getElementById('st-total').textContent = total;
   const pg=allLog().length-total;document.getElementById('st-total-sub').textContent=pg?`plus ${pg} page changes to review`:'Since Jan 2024';
@@ -793,7 +831,7 @@ function timeAgo(iso) {
 
 // ── CHANGE LOG ────────────────────────────────────────────────────
 let activeFilter = 'all';
-const CLF = {fee:'all', network:'all', card:'all', vert:'all', src:'all', q:'', pri:'all', sort:'priority', view:'all', limit:150};
+const CLF = {scope:'processor', fee:'all', network:'all', card:'all', vert:'all', src:'all', q:'', pri:'all', sort:'priority', view:'all', limit:150};
 // ── PRIORITY SCORE (rule-based, transparent) ─────────────────────
 function pctPair(c){
   const t=(c.old_value||'')+' | '+(c.new_value||'');
@@ -889,43 +927,53 @@ function corroboration(c){
 function srcCount(c){return 1+corroboration(c).length;}
 
 // ── SAVED VIEWS + FILTERS ────────────────────────────────────────
-const VIEWS=[['all','All'],['high','High priority'],['upcoming','Upcoming 90 days'],['cross','Cross-border'],['edu','Education, healthcare, travel'],['new','New since last seen'],['untriaged','Untriaged (High/Medium)'],['openact','Open actions'],['unverified','Needs review'],['pages','Page changes to review']];
+const VIEWS_OLD=[['all','All'],['high','High priority'],['upcoming','Upcoming 90 days'],['cross','Cross-border'],['edu','Education, healthcare, travel'],['new','New since last seen'],['untriaged','Untriaged (High/Medium)'],['openact','Open actions'],['unverified','Needs review'],['pages','Page changes to review']];
+const VIEWS=[['all','All'],['high','High priority'],['upcoming','Upcoming 90 days'],['new','New since last seen'],['untriaged','Untriaged (High/Medium)'],['openact','Open actions'],['pages','Page changes to review']];
 function setView(v){activeFilter='all';Object.assign(CLF,{fee:'all',network:'all',card:'all',vert:'all',src:'all',q:'',pri:v==='high'?'High':'all',view:v==='high'?'all':v,limit:150});
   const f2=document.getElementById('cl-filters2');if(f2)f2.dataset.built='';renderChangeLog();}
 function goMatrix(mk,vert){activeFilter=mk;Object.assign(CLF,{fee:'all',network:'all',card:'all',vert:vert,src:'all',q:'',pri:'all',view:'all',limit:150,sort:'priority'});
   const f2=document.getElementById('cl-filters2');if(f2)f2.dataset.built='';showView('changelog');renderChangeLog();}
 function opts(vals){return ['all',...vals].map(v=>`<option value="${esc(v)}">${v==='all'?'All':esc(v)}</option>`).join('');}
+function applyScopeTitles(){
+  const T={processor:['Processor updates','What Stripe, Adyen, Fiserv and the documents you upload have told us. You add these yourself, so keep them fresh.'],
+    market:['Market watch','Changes FlyScout finds on its own by checking regulators, Visa, Mastercard and Amex, plus notices the team researched.'],
+    all:['Everything','Processor updates and market watch together.']}[CLF.scope]||['All changes',''];
+  const v=document.getElementById('view-changelog');v.querySelector('.page-title').textContent=T[0];v.querySelector('.page-sub').textContent=T[1];
+}
 function renderFilters(){
-  document.getElementById('cl-views').innerHTML=VIEWS.map(v=>`<div class="vchip ${CLF.view===v[0]||(v[0]==='high'&&CLF.pri==='High'&&CLF.view==='all')||(v[0]==='all'&&CLF.view==='all'&&CLF.pri==='all')?'on':''}" onclick="setView('${v[0]}')">${v[1]}</div>`).join('');
+  applyScopeTitles();
+  document.getElementById('cl-views').innerHTML=VIEWS.filter(v=>v[0]!=='pages'||CLF.scope!=='processor').map(v=>`<div class="vchip ${CLF.view===v[0]||(v[0]==='high'&&CLF.pri==='High'&&CLF.view==='all')||(v[0]==='all'&&CLF.view==='all'&&CLF.pri==='all')?'on':''}" onclick="setView('${v[0]}')">${v[1]}</div>`).join('');
   const log=allLog();
   const cnt=k=>log.filter(c=>srcKind(c)===k&&!isPage(c)).length;
-  document.getElementById('cl-src').innerHTML='<span class="flab" style="align-self:center">Where it came from:</span>'+['all',...SRC_ORDER].map(k=>{const l=k==='all'?'All sources':SRC_META[k].l;const on=(k==='all'&&CLF.src==='all')||CLF.src===l;const n=k==='all'?'':` (${cnt(k)})`;return `<div class="fchip ${on?'on':''}" data-s="${k==='all'?'all':esc(SRC_META[k].l)}">${l}${n}</div>`;}).join('');
+  const SK=CLF.scope==='processor'?['stripe','adyen','upload']:CLF.scope==='market'?['scan','research']:SRC_ORDER;
+  document.getElementById('cl-src').innerHTML='<span class="flab" style="align-self:center">Source:</span>'+['all',...SK].map(k=>{const l=k==='all'?'All':SRC_META[k].l;const on=(k==='all'&&CLF.src==='all')||CLF.src===l;const n=k==='all'?'':` (${cnt(k)})`;return `<div class="fchip ${on?'on':''}" data-s="${k==='all'?'all':esc(SRC_META[k].l)}">${l}${n}</div>`;}).join('');
   document.querySelectorAll('#cl-src .fchip').forEach(el=>el.onclick=()=>{CLF.src=el.dataset.s;CLF.limit=150;renderChangeLog();});
-  document.getElementById('cl-legend').innerHTML='<details><summary style="cursor:pointer;font-weight:700">What do the source badges mean?</summary>'+SRC_ORDER.map(k=>`<span class="badge" style="background:${SRC_META[k].b};color:${SRC_META[k].c};font-weight:700">${SRC_META[k].l}</span> ${esc(SRC_META[k].n)}`).join('<br>')+'</details>';
+  document.getElementById('cl-legend').innerHTML='<details><summary style="cursor:pointer;font-weight:700">What do the badges mean?</summary>'+SK.map(k=>`<span class="badge" style="background:${SRC_META[k].b};color:${SRC_META[k].c};font-weight:700">${SRC_META[k].l}</span> ${esc(SRC_META[k].n)}`).join('<br>')+'</details>';
   const markets=[...new Set(log.map(c=>c.market))].filter(Boolean);
   document.getElementById('cl-filters').innerHTML=['all',...markets].map(m=>`<div class="fchip ${activeFilter===m?'on':''}" data-m="${esc(m)}">${m==='all'?'All markets':esc(m)}</div>`).join('');
   document.querySelectorAll('#cl-filters .fchip').forEach(el=>el.onclick=()=>{activeFilter=el.dataset.m;CLF.limit=150;renderChangeLog();});
   const f2=document.getElementById('cl-filters2'),mo=document.getElementById('cl-more');
   if(!f2.dataset.built||f2.dataset.n!==String(log.length)){
     const uniq=a=>[...new Set(a)].filter(Boolean).sort();
-    f2.innerHTML=`<span class="flab">Fee</span><select class="fsel" id="f-fee">${opts(uniq(log.map(feeLabel)))}</select>
+    f2.innerHTML=`<input class="fsearch" id="f-q" placeholder="Search title or summary"/>
+      <button class="s-btn" style="padding:5px 12px;font-size:12px;background:#fff;color:var(--navy);border:1px solid var(--border)" onclick="var m=document.getElementById('cl-more');m.style.display=m.style.display==='none'?'flex':'none'">More filters</button>`;
+    mo.innerHTML=`<span class="flab">Fee</span><select class="fsel" id="f-fee">${opts(uniq(log.map(feeLabel)))}</select>
       <span class="flab">Network</span><select class="fsel" id="f-net">${opts(uniq(log.map(c=>c.network)))}</select>
       <span class="flab">Priority</span><select class="fsel" id="f-pri">${opts(['High','Medium','Low'])}</select>
       <span class="flab">Sort</span><select class="fsel" id="f-sort"><option value="priority">Priority</option><option value="newest">Newest</option><option value="effective">Effective soonest</option></select>
-      <input class="fsearch" id="f-q" placeholder="Search title or summary"/>
-      <button class="s-btn" style="padding:4px 10px;font-size:11px;background:#fff;color:var(--navy)" onclick="var m=document.getElementById('cl-more');m.style.display=m.style.display==='none'?'flex':'none'">More filters ▾</button>`;
-    mo.innerHTML=`<span class="flab">Card</span><select class="fsel" id="f-card">${opts(uniq(log.map(cardOf)))}</select>
-      <span class="flab">Vertical</span><select class="fsel" id="f-vert">${opts(uniq(log.flatMap(vertsOf)))}</select>
-      <span class="flab">Source</span><select class="fsel" id="f-src">${opts(['Stripe','Adyen','Auto-scan','Researched','Your upload'])}</select>`;
+      <span class="flab">Card</span><select class="fsel" id="f-card">${opts(uniq(log.map(cardOf)))}</select>
+      <span class="flab">Vertical</span><select class="fsel" id="f-vert">${opts(uniq(log.flatMap(vertsOf)))}</select>`;
     f2.dataset.built='1';f2.dataset.n=String(log.length);
     const bind=(id,k)=>{const e=document.getElementById(id);e.value=CLF[k];e.onchange=()=>{CLF[k]=e.value;CLF.limit=150;renderChangeLog();};};
-    bind('f-fee','fee');bind('f-net','network');bind('f-pri','pri');bind('f-sort','sort');bind('f-card','card');bind('f-vert','vert');bind('f-src','src');
+    bind('f-fee','fee');bind('f-net','network');bind('f-pri','pri');bind('f-sort','sort');bind('f-card','card');bind('f-vert','vert');
     const q=document.getElementById('f-q');q.value=CLF.q;q.oninput=()=>{CLF.q=q.value;CLF.limit=150;renderChangeLog();};
   }
-  ['f-fee','f-net','f-pri','f-sort','f-card','f-vert','f-src'].forEach(id=>{const k={ 'f-fee':'fee','f-net':'network','f-pri':'pri','f-sort':'sort','f-card':'card','f-vert':'vert','f-src':'src'}[id];const e=document.getElementById(id);if(e&&e.value!==CLF[k])e.value=CLF[k];});
-  if(CLF.vert!=='all'||CLF.card!=='all'||CLF.src!=='all')mo.style.display='flex';
+  ['f-fee','f-net','f-pri','f-sort','f-card','f-vert'].forEach(id=>{const k={ 'f-fee':'fee','f-net':'network','f-pri':'pri','f-sort':'sort','f-card':'card','f-vert':'vert'}[id];const e=document.getElementById(id);if(e&&e.value!==CLF[k])e.value=CLF[k];});
+  if(['vert','card','fee','network'].some(k=>CLF[k]!=='all')||CLF.pri==='Medium'||CLF.pri==='Low')mo.style.display='flex';
 }
 function clMatches(c){
+  if(CLF.scope==='processor'&&!isPriv(c)) return false;
+  if(CLF.scope==='market'&&isPriv(c)) return false;
   if((CLF.view==='pages')!==isPage(c)) return false;
   if(activeFilter!=='all' && !marketMatches(c,activeFilter)) return false;
   if(CLF.fee!=='all' && feeLabel(c)!==CLF.fee) return false;
@@ -961,7 +1009,7 @@ function renderChangeLog(){
   if(CLF.sort==='newest')items.sort(cmpDate);
   else if(CLF.sort==='effective')items.sort((a,b)=>(a.effective_date||'9999').localeCompare(b.effective_date||'9999'));
   else items.sort((a,b)=>priorityOf(b).score-priorityOf(a).score||cmpDate(a,b));
-  document.getElementById('cl-count').textContent=CLF.view==='pages'?`${items.length} sources with page changes (the source page changed but no specific rate was found)`:`${items.length} rule changes`+(allLog().length-realLog().length?` · ${allLog().length-realLog().length} page changes are listed under "Page changes to review"`:'');
+  document.getElementById('cl-count').textContent=CLF.view==='pages'?`${items.length} sources with page changes (the source page changed but no specific rate was found)`:`${items.length} ${CLF.scope==='processor'?'updates':'rule changes'}`+(CLF.scope!=='processor'&&allLog().length-realLog().length?` · ${allLog().length-realLog().length} page changes are listed under "Page changes to review"`:'');
   if(!items.length){el.innerHTML='<div class="empty"><div class="empty-icon">📭</div><p>No entries match these filters.</p></div>';return;}
   const today=new Date().toISOString().slice(0,10);
   const shown=items.slice(0,CLF.limit);
@@ -1156,7 +1204,7 @@ async function renderSourceHealth(){
     if(!ids.length){el.textContent='No checks recorded yet.';return;}
     const mb=document.getElementById('mon-banner');
     if(mb){const now=Date.now();const stale=ids.filter(id=>{const t=Date.parse((j[id]||{}).checked_at||'');return !t||now-t>36*36e5;});const fail=ids.filter(id=>((j[id]||{}).consecutive_failures||0)>=2);
-      const bad=[...new Set([...stale,...fail])];window._monBad=bad;if(typeof renderTodo==='function')renderTodo();
+      const bad=[...new Set([...stale,...fail])];window._monBad=bad;window._lastScan=ids.map(id=>(j[id]||{}).checked_at||'').sort().pop()||null;if(typeof renderTodo==='function')renderTodo();
       mb.innerHTML=bad.length?`<div style="background:#FEF2F2;border:1px solid #FCA5A5;color:#991B1B;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:12.5px;line-height:1.6"><strong>Monitoring gap: ${bad.length} of ${ids.length} sources not checked successfully.</strong> Changes at these sources may be missed until they recover: ${bad.map(esc).join(', ')}. Check the Actions tab in GitHub, or review these sources by hand.</div>`:`<div style="font-size:11.5px;color:#15803D;margin-bottom:10px">✓ All ${ids.length} monitored sources checked successfully in the last 36 hours.</div>`;}
     el.innerHTML=ids.sort().map(id=>{const v=j[id]||{};const f=v.consecutive_failures||0;
       return `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border-soft)"><span style="font-family:var(--fm)">${esc(id)}</span><span>${v.checked_at?'checked '+timeAgo(v.checked_at):'never checked'} · ${f?`<strong style="color:#B91C1C">${f} failures in a row</strong>`:'<span style="color:#15803D">OK</span>'}</span></div>`;}).join('');
@@ -2692,13 +2740,7 @@ function updateLivePill() {
 function renderAll() {
   stampVerifs();
   renderDashboard();
-  renderAttention();
   renderMatrix();
-  renderUpcoming();
-  renderDigest();
-  toggleDashCards();
-  renderUpcoming();
-  renderDigest();
   renderGlossary();
   renderSourceHealth();
   renderChangeLog();

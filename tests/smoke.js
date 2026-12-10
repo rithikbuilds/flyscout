@@ -20,8 +20,9 @@ const srv = http.createServer((q, r) => {
   if (!/^\d+$/.test(total.trim())) errs.push('Dashboard total did not load: ' + total);
   for (const v of ['changelog', 'ratelines', 'trends', 'predictions', 'chat', 'glossary', 'settings', 'dashboard'])
     await p.evaluate(v => showView(v), v);
-  await p.evaluate(() => showView('changelog'));
-  for (const v of ['High priority', 'Upcoming 90 days', 'Needs review', 'All']) await p.click('.vchip:has-text("' + v + '")');
+  await p.evaluate(() => go('processor'));
+  await p.evaluate(() => go('market'));
+  for (const v of ['High priority', 'Upcoming 90 days', 'New since last seen', 'All']) await p.click('.vchip:has-text("' + v + '")');
   const open = await p.$('#cl-list tbody tr'); if (open) { await open.click(); await p.keyboard.press('Escape'); }
   await b.close(); srv.close();
   const open2 = (fs.readFileSync(path.join(root, 'index.html'), 'utf8').match(/<script/g) || []).length;
