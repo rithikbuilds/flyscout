@@ -11,7 +11,7 @@
       "CA",
       "JP"
     ],
-    "last_updated": "2026-12-09T14:33:30.138248+00:00"
+    "last_updated": "2026-12-10T07:28:33.126515+00:00"
   },
   "changes": [
     {
@@ -11094,6 +11094,30 @@
       "source_url": "https://www.rba.gov.au/media-releases/",
       "old_snippet": "Media Releases | RBA Latest Media Releases RSS Feed of Media Releases Statement by the Monetary Policy Board: Monetary Policy Decision 8 December 2026 Media Release 2026-33 Payments System Board Update: November 2026 Meeting 19 November 2026 Media Release 2026-32 Designation of P",
       "new_snippet": "Media Releases | RBA Latest Media Releases RSS Feed of Media Releases Review of Payments System Regulation – Issues Prioritisation Paper 9 December 2026 Media Release 2026-34 Statement by the Monetary Policy Board: Monetary Policy Decision 8 December 2026 Media Release 2026-33 Payments System Board Update: November 2026 Meeting 19 November 2026 Media Release 2026-32 Designation of Prosegur Austral",
+      "reviewed": false,
+      "auto_detected": true,
+      "impact_analysis": null
+    },
+    {
+      "id": "chg_au_rba_1796887701",
+      "market": "AU",
+      "network": "Regulator",
+      "category": "scheme_fee",
+      "cnp": true,
+      "fee_type": "assessment",
+      "card_type": "unspecified",
+      "verticals": [],
+      "title": "RBA — Media Releases (Payments): Media Releases | RBA Latest Media Releases RSS Feed of Media Releases Appointments to the Payments System Boar",
+      "summary": "New text on RBA — Media Releases (Payments): Media Releases | RBA Latest Media Releases RSS Feed of Media Releases Appointments to the Payments System Board 10 December 2026 Media Release 2026-35 Review of Payments System Regulation – Issues Prioritisation Paper 9 December 2026 Media Release 2026-34 Statement by the Monetary Policy Board: Monetary Policy Decision 8 December 2026 Media Release 2026-33 Payments System Board Update: November 2026 Meeting 19 November 2026 Media Release 2026-32 Designation of Prosegur Australia Pty Ltd under th",
+      "old_value": null,
+      "new_value": null,
+      "trigger": "government_consultation",
+      "effective_date": null,
+      "detected_at": "2026-12-10T07:28:21.574666+00:00",
+      "source_name": "RBA — Media Releases (Payments)",
+      "source_url": "https://www.rba.gov.au/media-releases/",
+      "old_snippet": "Media Releases | RBA Latest Media Releases RSS Feed of Media Releases Review of Payments System Regulation – Issues Prioritisation Paper 9 December 2026 Media Release 2026-34 Statement by the Monetary Policy Board: Monetary Policy Decision 8 December 2026 Media Release 2026-33 Pa",
+      "new_snippet": "Media Releases | RBA Latest Media Releases RSS Feed of Media Releases Appointments to the Payments System Board 10 December 2026 Media Release 2026-35 Review of Payments System Regulation – Issues Prioritisation Paper 9 December 2026 Media Release 2026-34 Statement by the Monetary Policy Board: Monetary Policy Decision 8 December 2026 Media Release 2026-33 Payments System Board Update: November 20",
       "reviewed": false,
       "auto_detected": true,
       "impact_analysis": null
