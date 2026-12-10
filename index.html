@@ -223,6 +223,8 @@ a:hover{text-decoration:underline}
     <div class="page-title">Card Network Rule Tracker</div>
     <div class="page-sub">Interchange &amp; surcharge rule changes across US, UK, EU, Australia, Singapore, Canada, Japan — Visa, Mastercard &amp; American Express</div>
 
+    <div id="fresh-bar"></div>
+    <div id="new-bar"></div>
     <div id="mon-banner"></div>
     <div id="act-summary"></div>
 
@@ -398,6 +400,8 @@ a:hover{text-decoration:underline}
       <textarea id="stripe-paste" class="fsearch" rows="6" style="width:100%;box-sizing:border-box" placeholder="Paste the whole page text here..."></textarea>
       <div style="margin-top:8px"><button class="s-btn" onclick="importPasted()">Import pasted text</button></div>
       <div class="s-status" id="stripe-paste-status" style="margin-top:8px"></div>
+      <div class="s-label" style="margin-top:16px">Paste history</div>
+      <div id="import-history"></div>
     </div>
     <div class="settings-card" style="max-width:720px">
       <div class="s-label">Or load Stripe / Fiserv files (private)</div>
@@ -475,7 +479,7 @@ async function loadStripeData(){
   applyStripe(u,l);
   UPLOADS=(await idbGet('uploads'))||[];
   VERIFS=(await idbGet('verifs'))||{};
-  ACTIONS=(await idbGet('actions'))||{};VOLS=(await idbGet('volumes'))||{};
+  ACTIONS=(await idbGet('actions'))||{};VOLS=(await idbGet('volumes'))||{};IMPORTS=(await idbGet('imports'))||[];SEENAT=await idbGet('seenat');if(!SEENAT){SEENAT=new Date().toISOString();await idbSet('seenat',SEENAT);}
   COSTS=(await idbGet('costs'))||[];
   if(!UPLOADS.length){try{const t=localStorage.getItem('fs_uploads');UPLOADS=t?JSON.parse(t):[];}catch(e){UPLOADS=[];}}
 }
@@ -623,6 +627,7 @@ function renderActionSummary(){
 }
 function renderDashboard() {
   renderActionSummary();
+  renderFreshness();
   const total = realLog().length;
   document.getElementById('st-total').textContent = total;
   const pg=allLog().length-total;document.getElementById('st-total-sub').textContent=pg?`plus ${pg} page changes to review`:'Since Jan 2024';
@@ -735,7 +740,30 @@ function priorityOf(c){
 function priBadge(c){const p=priorityOf(c);return `<span class="pri pri-${p.level}"><i></i>${p.level}</span>`;}
 
 // ── VERIFICATION (kept in this browser) ──────────────────────────
-let VERIFS={};let ACTIONS={};let VOLS={};
+let VERIFS={};let ACTIONS={};let VOLS={};let IMPORTS=[];let SEENAT=null;
+const fts=c=>c.first_seen_at||c.detected_at||'';
+function isNew(c){return !!SEENAT&&fts(c)>SEENAT&&!isPage(c);}
+async function markSeen(){SEENAT=new Date().toISOString();await idbSet('seenat',SEENAT);renderAll();}
+async function recordImport(source,found,newIds,newLines){IMPORTS.push({at:new Date().toISOString(),source,found,added:newIds.length,added_lines:newLines||0,ids:newIds.slice(0,200)});await idbSet('imports',IMPORTS);}
+function daysAgo(iso){return iso?Math.floor((Date.now()-Date.parse(iso))/864e5):null;}
+function agoText(iso){const d=daysAgo(iso);if(d==null)return 'never';if(d===0){const h=Math.floor((Date.now()-Date.parse(iso))/36e5);return h<1?'less than an hour ago':h+' hours ago';}return d===1?'yesterday':d+' days ago';}
+function lastImport(type){let m='';STRIPE.forEach(c=>{if(c.source_type===type&&(c.last_seen_at||'')>m)m=c.last_seen_at;});return m||null;}
+function renderFreshness(){
+  const el=document.getElementById('fresh-bar'),nb=document.getElementById('new-bar');if(!el)return;
+  const src=[['stripe_network_cost_updates','Stripe'],['adyen_news','Adyen']];
+  const chip=([t,n])=>{const iso=lastImport(t);const d=daysAgo(iso);const col=iso==null?'#B91C1C':d>14?'#B91C1C':d>7?'#B45309':'#15803D';const bg=iso==null?'#FEF2F2':d>14?'#FEF2F2':d>7?'#FFFBEB':'#F0FDF4';
+    return `<div style="flex:1;min-width:210px;padding:9px 13px;border:1px solid ${col}55;background:${bg};border-radius:10px"><div style="font-size:11px;color:var(--text-muted)">${n} — last pasted</div><div style="font-weight:800;color:${col};font-size:14px">${iso==null?'Never':agoText(iso)}</div><div style="font-size:11px;color:var(--text-muted)">${iso==null?'Nothing loaded yet. Paste it in Settings.':d>7?'Overdue. Paste the latest page now (Settings).':'Paste again weekly so nothing is missed.'}</div></div>`;};
+  el.innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${src.map(chip).join('')}</div>`;
+  const nw=realLog().filter(isNew).sort((a,b)=>fts(b).localeCompare(fts(a)));
+  nb.innerHTML=nw.length?`<div class="card" style="margin-bottom:12px;border-left:4px solid #1D4ED8"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-weight:800">${nw.length} new since you last marked things as seen <span style="font-weight:400;color:var(--text-muted);font-size:12px">(${fmtDate(SEENAT.slice(0,10))})</span></div><div><button class="s-btn" onclick="showView('changelog');setView('new')">Show all</button> <button class="s-btn" onclick="markSeen()">Mark all as seen</button></div></div>${nw.slice(0,5).map(c=>`<div onclick="openEntry('${esc(c.id)}')" style="cursor:pointer;display:flex;gap:8px;align-items:baseline;padding:5px 0;border-top:1px solid var(--border-soft);font-size:12px"><span class="badge b-market">${esc(c.market)}</span><span style="min-width:70px;color:var(--text-muted)">${esc(srcLabel(c))}</span><span>${esc((c.title||'').slice(0,110))}</span></div>`).join('')}${nw.length>5?`<div style="font-size:11.5px;color:var(--text-muted);padding-top:4px">…and ${nw.length-5} more</div>`:''}</div>`:`<div style="font-size:11.5px;color:#15803D;margin-bottom:10px">✓ Nothing new since you last marked things as seen${SEENAT?' ('+fmtDate(SEENAT.slice(0,10))+')':''}.</div>`;
+}
+function renderImportHistory(){
+  const el=document.getElementById('import-history');if(!el)return;
+  if(!IMPORTS.length){el.innerHTML='<div style="font-size:12px;color:var(--text-muted)">No pastes recorded yet. Each paste you make will be listed here with how long it was since the one before.</div>';return;}
+  const rows=IMPORTS.slice().reverse().map((x,i,a)=>{const prev=a[i+1];const gap=prev?Math.round((Date.parse(x.at)-Date.parse(prev.at))/864e5):null;
+    return `<tr><td>${esc(new Date(x.at).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))}</td><td>${esc(x.source)}</td><td>${x.found}</td><td><strong>${x.added}</strong>${x.added_lines?` (+${x.added_lines} rate lines)`:''}</td><td style="color:${gap>14?'#B91C1C':gap>7?'#B45309':'inherit'}">${gap==null?'—':gap+' days after the previous paste'}</td></tr>`;}).join('');
+  el.innerHTML=`<div style="overflow-x:auto"><table class="rl-table"><thead><tr><th>When</th><th>Source</th><th>Items read</th><th>New</th><th>Gap</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
 const ACT_ST=[['open','Not started'],['assessing','Assessing'],['action','Action required'],['done','Done'],['na','Not applicable']];
 const actLabel=s=>(ACT_ST.find(x=>x[0]===s)||[0,'Untriaged'])[1];
 function isUntriaged(c){return !ACTIONS[c.id]&&['High','Medium'].includes(priorityOf(c).level)&&!isPage(c)&&!(c.effective_date&&c.effective_date<new Date(Date.now()-90*864e5).toISOString().slice(0,10));}
@@ -776,7 +804,7 @@ function corroboration(c){
 function srcCount(c){return 1+corroboration(c).length;}
 
 // ── SAVED VIEWS + FILTERS ────────────────────────────────────────
-const VIEWS=[['all','All'],['high','High priority'],['upcoming','Upcoming 90 days'],['cross','Cross-border'],['edu','Education, healthcare, travel'],['untriaged','Untriaged (High/Medium)'],['openact','Open actions'],['unverified','Needs review'],['pages','Page changes to review']];
+const VIEWS=[['all','All'],['high','High priority'],['upcoming','Upcoming 90 days'],['cross','Cross-border'],['edu','Education, healthcare, travel'],['new','New since last seen'],['untriaged','Untriaged (High/Medium)'],['openact','Open actions'],['unverified','Needs review'],['pages','Page changes to review']];
 function setView(v){activeFilter='all';Object.assign(CLF,{fee:'all',network:'all',card:'all',vert:'all',src:'all',q:'',pri:v==='high'?'High':'all',view:v==='high'?'all':v,limit:150});
   const f2=document.getElementById('cl-filters2');if(f2)f2.dataset.built='';renderChangeLog();}
 function goMatrix(mk,vert){activeFilter=mk;Object.assign(CLF,{fee:'all',network:'all',card:'all',vert:vert,src:'all',q:'',pri:'all',view:'all',limit:150,sort:'priority'});
@@ -822,6 +850,7 @@ function clMatches(c){
   if(CLF.view==='upcoming' && !(c.effective_date&&c.effective_date>=today&&c.effective_date<=in90)) return false;
   if(CLF.view==='cross' && !(c.fee_type==='cross_border'||priorityOf(c).why.some(w=>w.startsWith('cross-border')))) return false;
   if(CLF.view==='edu' && !vertsOf(c).some(x=>['education','healthcare','travel'].includes(x))) return false;
+  if(CLF.view==='new' && !isNew(c)) return false;
   if(CLF.view==='untriaged' && !isUntriaged(c)) return false;
   if(CLF.view==='openact' && !(ACTIONS[c.id]&&['assessing','action'].includes(ACTIONS[c.id].status))) return false;
   if(CLF.view==='unverified' && c.reviewed===true) return false;
@@ -856,7 +885,7 @@ function renderChangeLog(){
       <td class="hide-m" style="white-space:nowrap">${fmtDate(d)}<div class="cl-sub">${kind}</div></td>
       <td class="hide-m" style="white-space:nowrap">${c.effective_date?fmtDate(c.effective_date):'—'}${up?'<div class="cl-sub" style="color:#B45309">upcoming</div>':''}</td>
       <td class="hide-m" style="text-align:center">${srcCount(c)>1?'<span title="Another source reports the same figure" style="color:#15803D;font-weight:700">'+srcCount(c)+'</span>':'<span style="color:var(--text-faint)">1</span>'}</td>
-      <td>${ACTIONS[c.id]?`<div style="font-size:10.5px;font-weight:700;color:${ACTIONS[c.id].status==='action'?'#B91C1C':ACTIONS[c.id].status==='done'?'#15803D':'#475569'}">${esc(actLabel(ACTIONS[c.id].status))}${ACTIONS[c.id].owner?' · '+esc(ACTIONS[c.id].owner):''}</div>`:isUntriaged(c)?'<div style="font-size:10.5px;font-weight:700;color:#B45309">untriaged</div>':''}${c.reviewed===true?'<span style="color:#15803D;font-weight:700">✓ verified</span>':isPage(c)?'<span style="color:var(--text-faint)">check source</span>':'<span style="color:#B45309">unverified</span>'}</td></tr>`;}).join('')
+      <td>${isNew(c)?'<div style="font-size:10.5px;font-weight:800;color:#1D4ED8">NEW</div>':''}${ACTIONS[c.id]?`<div style="font-size:10.5px;font-weight:700;color:${ACTIONS[c.id].status==='action'?'#B91C1C':ACTIONS[c.id].status==='done'?'#15803D':'#475569'}">${esc(actLabel(ACTIONS[c.id].status))}${ACTIONS[c.id].owner?' · '+esc(ACTIONS[c.id].owner):''}</div>`:isUntriaged(c)?'<div style="font-size:10.5px;font-weight:700;color:#B45309">untriaged</div>':''}${c.reviewed===true?'<span style="color:#15803D;font-weight:700">✓ verified</span>':isPage(c)?'<span style="color:var(--text-faint)">check source</span>':'<span style="color:#B45309">unverified</span>'}</td></tr>`;}).join('')
   }</tbody></table></div>${items.length>shown.length?`<button class="s-btn" style="margin-top:10px" onclick="CLF.limit+=150;renderChangeLog()">Show more (${items.length-shown.length} left)</button>`:''}`;
 }
 function openEntry(id){
@@ -1302,6 +1331,8 @@ async function importPasted(){
     if(!r.items.length){st.textContent='I could not find any Adyen news items in that text. Select the whole News list and copy it.';return;}
     const old=arr(await idbGet('stripe_updates'));const byId=Object.fromEntries(old.map(x=>[x.id,x]));
     let added=0;r.items.forEach(it=>{if(byId[it.id]){it.first_seen_at=byId[it.id].first_seen_at||it.first_seen_at;}else added++;byId[it.id]=it;});
+    const newIds=r.items.filter(it=>!old.some(o=>o.id===it.id)).map(it=>it.id);
+    await recordImport('Adyen',r.items.length,newIds,0);
     finishStripeLoad({items:Object.values(byId)},null);
     st.textContent=`Adyen: ${r.items.length} entries read, ${added} new. ${r.skipped?r.skipped+' of them are for markets outside your 7 (for example Mexico, Brazil or UAE) and are filed under the "OTHER" market chip. ':''}Now holding ${STRIPE.length} updates in total.`;
     document.getElementById('stripe-paste').value='';return;
@@ -1318,8 +1349,11 @@ import json,types
 m=types.ModuleType('stripe_import');exec(SRC,m.__dict__)
 m.run_text(TXT,'',json.loads(OLDE),json.loads(OLDL))`));
     if(!out.found_entries&&!out.found_lines){st.textContent='I could not find Stripe\'s update tables in that text. Make sure you copied the whole page with "Copy for LLM".';return;}
+    const oldIds=new Set(arr(oldU).map(x=>x.id)),oldLn=new Set(arr(oldL).map(x=>x.id));
+    const newIds=out.entries.filter(e=>!oldIds.has(e.id)).map(e=>e.id),newLn=out.lines.filter(l=>!oldLn.has(l.id)).length;
+    await recordImport('Stripe',out.found_entries,newIds,newLn);
     finishStripeLoad({items:out.entries.concat(keepOther)},{items:out.lines});
-    st.textContent=`Imported: ${out.found_entries} updates and ${out.found_lines} rate lines found. Now holding ${STRIPE.length} updates and ${RATELINES.length} rate lines (${out.report.skipped_out_of_scope} updates skipped as outside your 7 markets).`;
+    st.textContent=`Imported: ${out.found_entries} updates and ${out.found_lines} rate lines found. Now holding ${STRIPE.length} updates and ${RATELINES.length} rate lines (${out.report.skipped_out_of_scope} updates skipped as outside your 7 markets). ${newIds.length} updates and ${newLn} rate lines are new since your last paste: see the blue box on the Dashboard.`;
     document.getElementById('stripe-paste').value='';
   }catch(e){
     st.textContent=(e&&e.message==='reader-download')?'Could not download the reader component (your network may block it). Use the file option below instead.':'Import failed: '+(e&&e.message||e);
@@ -2543,6 +2577,7 @@ function renderAll() {
   renderChangeLog();
   renderRateLines();
   renderForwardCalendar();
+  renderImportHistory();
   renderStripeSettings();
   renderUploadStatus();
   renderPredictions();
