@@ -261,6 +261,8 @@ a:hover{text-decoration:underline}
   <div class="view" id="view-changelog">
     <div class="page-title">All changes</div>
     <div class="page-sub">Every detected rule change, since Jan 2024 — newest first</div>
+    <div id="cl-legend" style="font-size:11.5px;color:var(--text-muted);line-height:1.8;margin-bottom:8px"></div>
+    <div class="fbar" id="cl-src" style="margin-bottom:10px"></div>
     <div class="views" id="cl-views"></div>
     <div class="fbar" id="cl-filters" style="margin-bottom:10px"></div>
     <div class="fbar" id="cl-filters2" style="margin-bottom:10px"></div>
@@ -462,7 +464,15 @@ function feeClass(c){const k=feeOf(c);return k==='scheme'?'b-scheme':k==='surcha
 function cardOf(c){return c.card_type||'';}
 function vertsOf(c){return Array.isArray(c.verticals)?c.verticals:[];}
 function isStripe(c){return c.source_type==='stripe_network_cost_updates'||c.source_type==='adyen_news'||c.source_type==='upload';}  // 'external' entries: dated by published/effective date
-function srcLabel(c){return c.source_type==='upload'?'Uploaded file':c.source_type==='adyen_news'?'Adyen':isStripe(c)?'Stripe':'FlyScout tracker';}
+function srcKind(c){return c.source_type==='upload'?'upload':c.source_type==='adyen_news'?'adyen':isStripe(c)?'stripe':c.auto_detected?'scan':'research';}
+const SRC_META={stripe:{l:'Stripe',c:'#1D4ED8',b:'#DBEAFE',n:"From Stripe's own cost update notice (private, pasted in). Numbers are Stripe's."},
+  adyen:{l:'Adyen',c:'#6D28D9',b:'#EDE9FE',n:"From Adyen's industry news (private, pasted in). Summary only, no rates."},
+  scan:{l:'Auto-scan',c:'#0F766E',b:'#CCFBF1',n:'Found by the automatic check of public pages (regulators, networks). Confirm before acting.'},
+  research:{l:'Researched',c:'#475569',b:'#E2E8F0',n:'Entered by the team from a public notice or regulator document.'},
+  upload:{l:'Your upload',c:'#BE185D',b:'#FCE7F3',n:'Found in a document you uploaded. Check it before relying on it.'}};
+const SRC_ORDER=['stripe','adyen','scan','research','upload'];
+function srcLabel(c){return SRC_META[srcKind(c)].l;}
+function srcBadge(c){const m=SRC_META[srcKind(c)];return `<span class="badge" style="background:${m.b};color:${m.c};font-weight:700" title="${esc(m.n)}">${m.l}</span>`;}
 let UPLOADS=[];
 function useReal(c){return isStripe(c)||c.auto_detected===false||!!c.published_date;}
 function entryDate(c){return c.published_date||c.effective_date||(c.detected_at||'').slice(0,10);}
@@ -788,7 +798,7 @@ function renderFreshness(){
     return `<div style="flex:1;min-width:210px;padding:9px 13px;border:1px solid ${col}55;background:${bg};border-radius:10px"><div style="font-size:11px;color:var(--text-muted)">${n} — last pasted</div><div style="font-weight:800;color:${col};font-size:14px">${iso==null?'Never':agoText(iso)}</div><div style="font-size:11px;color:var(--text-muted)">${iso==null?'Nothing loaded yet. Paste it in Update data.':d>7?'Overdue. Paste the latest page now (Update data).':'Paste again weekly so nothing is missed.'}</div></div>`;};
   el.innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${src.map(chip).join('')}</div>`;
   const nw=realLog().filter(isNew).sort((a,b)=>fts(b).localeCompare(fts(a)));
-  nb.innerHTML=nw.length?`<div class="card" style="margin-bottom:12px;border-left:4px solid #1D4ED8"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-weight:800">${nw.length} new since you last marked things as seen <span style="font-weight:400;color:var(--text-muted);font-size:12px">(${fmtDate(SEENAT.slice(0,10))})</span></div><div><button class="s-btn" onclick="showView('changelog');setView('new')">Show all</button> <button class="s-btn" onclick="markSeen()">Mark all as seen</button></div></div>${nw.slice(0,5).map(c=>`<div onclick="openEntry('${esc(c.id)}')" style="cursor:pointer;display:flex;gap:8px;align-items:baseline;padding:5px 0;border-top:1px solid var(--border-soft);font-size:12px"><span class="badge b-market">${esc(c.market)}</span><span style="min-width:70px;color:var(--text-muted)">${esc(srcLabel(c))}</span><span>${esc((c.title||'').slice(0,110))}</span></div>`).join('')}${nw.length>5?`<div style="font-size:11.5px;color:var(--text-muted);padding-top:4px">…and ${nw.length-5} more</div>`:''}</div>`:`<div style="font-size:11.5px;color:#15803D;margin-bottom:10px">✓ Nothing new since you last marked things as seen${SEENAT?' ('+fmtDate(SEENAT.slice(0,10))+')':''}.</div>`;
+  nb.innerHTML=nw.length?`<div class="card" style="margin-bottom:12px;border-left:4px solid #1D4ED8"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-weight:800">${nw.length} new since you last marked things as seen <span style="font-weight:400;color:var(--text-muted);font-size:12px">(${fmtDate(SEENAT.slice(0,10))})</span></div><div><button class="s-btn" onclick="showView('changelog');setView('new')">Show all</button> <button class="s-btn" onclick="markSeen()">Mark all as seen</button></div></div>${nw.slice(0,5).map(c=>`<div onclick="openEntry('${esc(c.id)}')" style="cursor:pointer;display:flex;gap:8px;align-items:baseline;padding:5px 0;border-top:1px solid var(--border-soft);font-size:12px"><span class="badge b-market">${esc(c.market)}</span>${srcBadge(c)}<span>${esc((c.title||'').slice(0,110))}</span></div>`).join('')}${nw.length>5?`<div style="font-size:11.5px;color:var(--text-muted);padding-top:4px">…and ${nw.length-5} more</div>`:''}</div>`:`<div style="font-size:11.5px;color:#15803D;margin-bottom:10px">✓ Nothing new since you last marked things as seen${SEENAT?' ('+fmtDate(SEENAT.slice(0,10))+')':''}.</div>`;
 }
 function renderImportHistory(){
   const el=document.getElementById('import-history');if(!el)return;
@@ -846,6 +856,10 @@ function opts(vals){return ['all',...vals].map(v=>`<option value="${esc(v)}">${v
 function renderFilters(){
   document.getElementById('cl-views').innerHTML=VIEWS.map(v=>`<div class="vchip ${CLF.view===v[0]||(v[0]==='high'&&CLF.pri==='High'&&CLF.view==='all')||(v[0]==='all'&&CLF.view==='all'&&CLF.pri==='all')?'on':''}" onclick="setView('${v[0]}')">${v[1]}</div>`).join('');
   const log=allLog();
+  const cnt=k=>log.filter(c=>srcKind(c)===k&&!isPage(c)).length;
+  document.getElementById('cl-src').innerHTML='<span class="flab" style="align-self:center">Where it came from:</span>'+['all',...SRC_ORDER].map(k=>{const l=k==='all'?'All sources':SRC_META[k].l;const on=(k==='all'&&CLF.src==='all')||CLF.src===l;const n=k==='all'?'':` (${cnt(k)})`;return `<div class="fchip ${on?'on':''}" data-s="${k==='all'?'all':esc(SRC_META[k].l)}">${l}${n}</div>`;}).join('');
+  document.querySelectorAll('#cl-src .fchip').forEach(el=>el.onclick=()=>{CLF.src=el.dataset.s;CLF.limit=150;renderChangeLog();});
+  document.getElementById('cl-legend').innerHTML='<details><summary style="cursor:pointer;font-weight:700">What do the source badges mean?</summary>'+SRC_ORDER.map(k=>`<span class="badge" style="background:${SRC_META[k].b};color:${SRC_META[k].c};font-weight:700">${SRC_META[k].l}</span> ${esc(SRC_META[k].n)}`).join('<br>')+'</details>';
   const markets=[...new Set(log.map(c=>c.market))].filter(Boolean);
   document.getElementById('cl-filters').innerHTML=['all',...markets].map(m=>`<div class="fchip ${activeFilter===m?'on':''}" data-m="${esc(m)}">${m==='all'?'All markets':esc(m)}</div>`).join('');
   document.querySelectorAll('#cl-filters .fchip').forEach(el=>el.onclick=()=>{activeFilter=el.dataset.m;CLF.limit=150;renderChangeLog();});
@@ -860,7 +874,7 @@ function renderFilters(){
       <button class="s-btn" style="padding:4px 10px;font-size:11px;background:#fff;color:var(--navy)" onclick="var m=document.getElementById('cl-more');m.style.display=m.style.display==='none'?'flex':'none'">More filters ▾</button>`;
     mo.innerHTML=`<span class="flab">Card</span><select class="fsel" id="f-card">${opts(uniq(log.map(cardOf)))}</select>
       <span class="flab">Vertical</span><select class="fsel" id="f-vert">${opts(uniq(log.flatMap(vertsOf)))}</select>
-      <span class="flab">Source</span><select class="fsel" id="f-src">${opts(['FlyScout tracker','Stripe','Uploaded file'])}</select>`;
+      <span class="flab">Source</span><select class="fsel" id="f-src">${opts(['Stripe','Adyen','Auto-scan','Researched','Your upload'])}</select>`;
     f2.dataset.built='1';f2.dataset.n=String(log.length);
     const bind=(id,k)=>{const e=document.getElementById(id);e.value=CLF[k];e.onchange=()=>{CLF[k]=e.value;CLF.limit=150;renderChangeLog();};};
     bind('f-fee','fee');bind('f-net','network');bind('f-pri','pri');bind('f-sort','sort');bind('f-card','card');bind('f-vert','vert');bind('f-src','src');
@@ -909,11 +923,11 @@ function renderChangeLog(){
   if(!items.length){el.innerHTML='<div class="empty"><div class="empty-icon">📭</div><p>No entries match these filters.</p></div>';return;}
   const today=new Date().toISOString().slice(0,10);
   const shown=items.slice(0,CLF.limit);
-  el.innerHTML=`<div style="overflow-x:auto"><table class="cl-table"><thead><tr><th>Priority</th><th>Market</th><th class="hide-m">Network</th><th>Fee</th><th>Change</th><th class="hide-m">Date</th><th class="hide-m">Effective</th><th class="hide-m">Sources</th><th>Status</th></tr></thead><tbody>${
+  el.innerHTML=`<div style="overflow-x:auto"><table class="cl-table"><thead><tr><th>Priority</th><th>Market</th><th>Source</th><th class="hide-m">Network</th><th>Fee</th><th>Change</th><th class="hide-m">Date</th><th class="hide-m">Effective</th><th class="hide-m">Sources</th><th>Status</th></tr></thead><tbody>${
     shown.map(c=>{
       const d=dk(c),kind=useReal(c)?entryDateKind(c):'detected';
       const up=c.effective_date&&c.effective_date>today;
-      return `<tr onclick="openEntry('${esc(c.id)}')"><td>${priBadge(c)}</td><td><span class="badge b-market">${esc(c.market)}</span></td><td class="hide-m">${esc(c.network)}</td><td>${esc(feeLabel(c))}${c.cnp?' <span class="badge b-cnp">CNP</span>':''}</td>
+      return `<tr onclick="openEntry('${esc(c.id)}')"><td>${priBadge(c)}</td><td><span class="badge b-market">${esc(c.market)}</span></td><td>${srcBadge(c)}</td><td class="hide-m">${esc(c.network)}</td><td>${esc(feeLabel(c))}${c.cnp?' <span class="badge b-cnp">CNP</span>':''}</td>
       <td><div class="cl-head">${esc((c.title||'').slice(0,150))}${c._n>1?` <span style="color:var(--text-faint)">· seen ${c._n}×</span>`:''}</div><div class="cl-sub">${[cardOf(c)&&cardOf(c)!=='unspecified'?cardOf(c):'',vertsOf(c).join(', '),srcLabel(c)].filter(Boolean).map(esc).join(' · ')}</div></td>
       <td class="hide-m" style="white-space:nowrap">${fmtDate(d)}<div class="cl-sub">${kind}</div></td>
       <td class="hide-m" style="white-space:nowrap">${c.effective_date?fmtDate(c.effective_date):'—'}${up?'<div class="cl-sub" style="color:#B45309">upcoming</div>':''}</td>
@@ -928,7 +942,7 @@ function openEntry(id){
   document.getElementById('cl-panel').innerHTML=`
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div>${priBadge(c)} <span style="font-size:11px;color:var(--text-faint)">score ${p.score}</span></div><button class="s-btn" style="padding:3px 10px;background:#fff;color:var(--navy)" onclick="closePanel()">Close ✕</button></div>
     <div style="font-size:16px;font-weight:700;line-height:1.35;margin:10px 0">${esc(c.title)}</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><span class="badge b-market">${esc(c.market)}</span><span class="badge b-both">${esc(c.network)}</span><span class="badge ${feeClass(c)}">${esc(feeLabel(c))}</span>${c.cnp?'<span class="badge b-cnp">CNP</span>':''}${cardOf(c)&&cardOf(c)!=='unspecified'?`<span class="badge b-card">${esc(cardOf(c))}</span>`:''}${vertsOf(c).map(v=>`<span class="badge b-vert">${esc(v)}</span>`).join('')}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><span class="badge b-market">${esc(c.market)}</span> ${srcBadge(c)}<span class="badge b-both">${esc(c.network)}</span><span class="badge ${feeClass(c)}">${esc(feeLabel(c))}</span>${c.cnp?'<span class="badge b-cnp">CNP</span>':''}${cardOf(c)&&cardOf(c)!=='unspecified'?`<span class="badge b-card">${esc(cardOf(c))}</span>`:''}${vertsOf(c).map(v=>`<span class="badge b-vert">${esc(v)}</span>`).join('')}</div>
     <div style="font-size:13px;line-height:1.6;color:var(--text)">${esc(c.summary)}</div>
     <div class="p-sec">Key facts</div><div class="p-kv">
       ${kv('Effective',c.effective_date?fmtDate(c.effective_date):'')}${kv('Published',c.published_date?fmtDate(c.published_date):'')}${kv('First seen',(c.detected_at||'').slice(0,10)?fmtDate((c.detected_at||'').slice(0,10)):'')}
@@ -969,7 +983,7 @@ function renderAttention(){
   const today=new Date().toISOString().slice(0,10);
   const items=allLog().filter(c=>priorityOf(c).level==='High'&&(!c.effective_date||c.effective_date>=today||c.effective_date>=new Date(Date.now()-90*864e5).toISOString().slice(0,10)))
     .sort((a,b)=>priorityOf(b).score-priorityOf(a).score||(a.effective_date||'9999').localeCompare(b.effective_date||'9999')).slice(0,6);
-  el.innerHTML=items.length?items.map(c=>`<div class="attn" onclick="openEntry('${esc(c.id)}')">${priBadge(c)}<span class="badge b-market">${esc(c.market)}</span><span style="flex:1">${esc((c.title||'').slice(0,115))}</span><span style="color:var(--text-faint);white-space:nowrap">${c.effective_date?fmtDate(c.effective_date):''}</span></div>`).join(''):'<div style="font-size:12px;color:var(--text-muted)">No high-priority changes in the loaded data.</div>';
+  el.innerHTML=items.length?items.map(c=>`<div class="attn" onclick="openEntry('${esc(c.id)}')">${priBadge(c)}<span class="badge b-market">${esc(c.market)}</span> ${srcBadge(c)}<span style="flex:1">${esc((c.title||'').slice(0,115))}</span><span style="color:var(--text-faint);white-space:nowrap">${c.effective_date?fmtDate(c.effective_date):''}</span></div>`).join(''):'<div style="font-size:12px;color:var(--text-muted)">No high-priority changes in the loaded data.</div>';
 }
 function renderMatrix(){
   const el=document.getElementById('matrix');if(!el)return;
@@ -1009,7 +1023,7 @@ function digestData(){
 function renderDigest(){
   const el=document.getElementById('digest');if(!el)return;
   const d=digestData();
-  const li=c=>`<div style="padding:4px 0;font-size:12px"><span class="badge b-market">${esc(c.market)}</span> <span class="badge ${feeClass(c)}">${esc(feeLabel(c))}</span> ${esc((c.title||'').slice(0,100))}</div>`;
+  const li=c=>`<div style="padding:4px 0;font-size:12px"><span class="badge b-market">${esc(c.market)}</span> ${srcBadge(c)} <span class="badge ${feeClass(c)}">${esc(feeLabel(c))}</span> ${esc((c.title||'').slice(0,100))}</div>`;
   el.innerHTML=`<div style="font-size:11px;font-weight:800;text-transform:uppercase;color:var(--text-faint);margin:4px 0">New or added in the last 7 days (${d.fresh.length})</div>${d.fresh.map(li).join('')||'<div style="font-size:12px;color:var(--text-muted)">Nothing new.</div>'}
   <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:var(--text-faint);margin:10px 0 4px">Taking effect in the next 30 days (${d.soon.length})</div>${d.soon.map(li).join('')||'<div style="font-size:12px;color:var(--text-muted)">Nothing in the next 30 days.</div>'}
   <div style="font-size:12px;color:var(--text-muted);margin-top:10px">${d.unverified} entries still unverified.</div>`;
@@ -1559,7 +1573,7 @@ function renderForwardCalendar(){
   el.innerHTML=`<div class="card" style="margin-bottom:6px"><div style="font-weight:700;font-size:14px;margin-bottom:2px">Forward calendar — what is already confirmed to land</div>
   <div style="font-size:12px;color:var(--text-muted);line-height:1.6;margin-bottom:10px">${upcoming.length} confirmed changes take effect from today onward, <strong>${hi} of them High priority</strong>. Red cells hold at least one High-priority change. Click a month to list it. This is built only from announced effective dates, not guesses.</div>
   <div style="overflow-x:auto"><table class="rl-table"><thead><tr><th>Effective month</th>${MK.map(k=>`<th style="text-align:center">${k}</th>`).join('')}<th style="text-align:center">Total</th></tr></thead><tbody>${rows}</tbody></table></div>
-  ${sel.length?`<div style="margin-top:12px">${sel.map(c=>`<div onclick="openEntry('${esc(c.id)}')" style="cursor:pointer;display:flex;gap:8px;align-items:baseline;padding:6px 0;border-top:1px solid var(--border-soft);font-size:12px">${priBadge(c)}<span class="badge b-market">${esc(c.market)}</span><span style="min-width:84px;font-weight:700">${fmtDate(c.effective_date)}</span><span>${esc((c.title||'').slice(0,120))}</span></div>`).join('')}</div>`:''}
+  ${sel.length?`<div style="margin-top:12px">${sel.map(c=>`<div onclick="openEntry('${esc(c.id)}')" style="cursor:pointer;display:flex;gap:8px;align-items:baseline;padding:6px 0;border-top:1px solid var(--border-soft);font-size:12px">${priBadge(c)}<span class="badge b-market">${esc(c.market)}</span> ${srcBadge(c)}<span style="min-width:84px;font-weight:700">${fmtDate(c.effective_date)}</span><span>${esc((c.title||'').slice(0,120))}</span></div>`).join('')}</div>`:''}
   <div style="margin-top:12px;font-size:12px;color:var(--text-muted);line-height:1.6"><strong>Rhythm to plan around:</strong> ${dated?`${aprOct} of ${dated} dated changes (${Math.round(aprOct/dated*100)}%) take effect in April or October`:'no dated changes loaded'}. The networks usually announce months ahead, so a quiet month on this calendar is a prompt to check the sources, not proof that nothing is coming.</div></div>`;
 }
 function renderPredictions() {
