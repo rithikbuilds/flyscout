@@ -977,6 +977,31 @@ function renderChangeLog(){
       <td>${isNew(c)?'<div style="font-size:10.5px;font-weight:800;color:#1D4ED8">NEW</div>':''}${ACTIONS[c.id]?`<div style="font-size:10.5px;font-weight:700;color:${ACTIONS[c.id].status==='action'?'#B91C1C':ACTIONS[c.id].status==='done'?'#15803D':'#475569'}">${esc(actLabel(ACTIONS[c.id].status))}${ACTIONS[c.id].owner?' · '+esc(ACTIONS[c.id].owner):''}</div>`:isUntriaged(c)?'<div style="font-size:10.5px;font-weight:700;color:#B45309">untriaged</div>':''}${c.reviewed===true?'<span style="color:#15803D;font-weight:700">✓ verified</span>':isPage(c)?'<span style="color:var(--text-faint)">check source</span>':'<span style="color:#B45309">unverified</span>'}</td></tr>`;}).join('')
   }</tbody></table></div>${items.length>shown.length?`<button class="s-btn" style="margin-top:10px" onclick="CLF.limit+=150;renderChangeLog()">Show more (${items.length-shown.length} left)</button>`:''}`;
 }
+function howCaptured(c){const k=srcKind(c);return k==='stripe'||k==='adyen'?'Pasted into FlyScout from the '+SRC_META[k].l+' page':k==='upload'?'Read from a document uploaded to FlyScout':k==='scan'?'Found by the automatic check of a public page':'Entered by the team from a public notice';}
+function fullTime(iso){if(!iso)return '';const d=new Date(iso);return isNaN(d)?esc(iso):d.toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});}
+function srcRef(c){return `FlyScout ref ${c.id} | ${srcLabel(c)}: ${c.source_name||''} | ${c.source_url||'no public link'} | published ${c.published_date||'n/a'} | effective ${c.effective_date||'n/a'} | captured ${(c.first_seen_at||c.detected_at||'').slice(0,10)} | ${c.title}`;}
+function copySrcRef(id){const c=allLog().find(x=>x.id===id);if(!c)return;const t=srcRef(c);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>alertToast('Source reference copied'),()=>{prompt('Copy this reference:',t);});}
+function sourceBlock(c,co){
+  const m=SRC_META[srcKind(c)];
+  const eb=c.effective_by_market&&Object.keys(c.effective_by_market).length>1&&new Set(Object.values(c.effective_by_market)).size>1?Object.entries(c.effective_by_market).map(([k,v])=>k+': '+fmtDate(v)).join(', '):'';
+  const row=(k,v)=>v?`<div style="color:var(--text-faint)">${k}</div><div>${v}</div>`:'';
+  const link=c.source_url?`<a href="${esc(c.source_url)}" target="_blank" rel="noopener">Open the original page</a>`:(isStripe(c)?'Private page. Sign in to '+(srcKind(c)==='adyen'?'Adyen':'Stripe')+' to open the original.':'');
+  const snip=(c.old_snippet||c.new_snippet)?`<div class="p-sec">What the page said</div>${c.old_snippet?`<div style="font-size:11.5px;color:var(--text-muted);margin-bottom:4px">Before</div><div style="font-size:12px;background:var(--bg-soft);border-radius:6px;padding:8px 10px;margin-bottom:8px;white-space:pre-wrap">${esc(c.old_snippet)}</div>`:''}${c.new_snippet?`<div style="font-size:11.5px;color:var(--text-muted);margin-bottom:4px">After</div><div style="font-size:12px;background:var(--bg-soft);border-radius:6px;padding:8px 10px;white-space:pre-wrap">${esc(c.new_snippet)}</div>`:''}`:'';
+  return `<div class="p-sec">Source data</div>
+  <div style="border:1px solid var(--border);border-left:4px solid ${m.c};border-radius:8px;padding:12px 14px">
+    <div style="margin-bottom:8px">${srcBadge(c)} <strong style="font-size:13px">${esc(c.source_name||'Unknown source')}</strong></div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">${esc(m.n)}</div>
+    <div class="p-kv" style="margin-bottom:8px">
+      ${row('Original',link)}${row('Section',esc(c.section||''))}${row('Source reference',esc(c.event_id||c.id))}
+      ${row('Published by source',c.published_date?fmtDate(c.published_date):'')}${row('Takes effect',c.effective_date?fmtDate(c.effective_date):'')}${row('Effective by market',esc(eb))}
+      ${row('Captured by FlyScout',fullTime(c.first_seen_at||c.detected_at))}${row('Last confirmed in source',c.last_seen_at&&c.last_seen_at!==c.first_seen_at?fullTime(c.last_seen_at):'')}
+      ${row('How captured',esc(howCaptured(c)))}${row('Figures',c.old_value||c.new_value?(c.values_from_text?'Read directly from the source text':'Entered by the team'):'')}${row('Tags',esc((c.tags||[]).join(', ')))}
+    </div>
+    ${c.summary?`<div style="font-size:11.5px;color:var(--text-muted);margin-bottom:3px">Original wording</div><div style="font-size:12.5px;line-height:1.6;border-left:3px solid var(--border);padding-left:10px;margin-bottom:8px">${esc(c.summary)}</div>`:''}
+    <div style="font-size:12px;line-height:1.6">${co.length?`<span style="color:#067647;font-weight:600">Also reported by ${co.length} other source${co.length>1?'s':''}:</span> ${co.map(esc).join('; ')}`:'<span style="color:#B54708;font-weight:600">Single source. Not yet confirmed by a second one.</span>'}</div>
+    <button class="s-btn" style="margin-top:8px;background:#fff;color:var(--navy);border:1px solid var(--border)" onclick="copySrcRef('${esc(c.id)}')">Copy source reference</button>
+  </div>${snip}`;
+}
 function openEntry(id){
   const c=allLog().find(x=>x.id===id);if(!c)return;
   const p=priorityOf(c),co=corroboration(c),rel=relatedTo(c),ia=c.impact_analysis;
@@ -991,8 +1016,7 @@ function openEntry(id){
       ${kv('Before',esc(c.old_value||''))}${kv('After',esc(c.new_value||''))}${kv('Trigger',esc((c.trigger||'').replace(/_/g,' ')))}</div>
     <div class="p-sec">Why it matters to Flywire</div><div style="font-size:12.5px;line-height:1.6">${esc(whyMatters(c))}</div>
     <div class="p-sec">Priority score: ${p.level}</div><div style="font-size:12px;color:var(--text-muted);line-height:1.6">${p.why.length?p.why.map(esc).join('<br>'):'No priority signals found.'}</div>
-    <div class="p-sec">Evidence</div><div style="font-size:12.5px;line-height:1.7">Source: ${esc(c.source_name)}${c.source_url?` — <a href="${esc(c.source_url)}" target="_blank" rel="noopener">open source →</a>`:''}<br>
-      ${co.length?`<span style="color:#15803D;font-weight:700">Same figure also reported by ${co.length} other source${co.length>1?'s':''}:</span> ${co.map(esc).join('; ')}`:'<span style="color:#B45309">Single source — not yet corroborated.</span>'}</div>
+    ${sourceBlock(c,co)}
     ${rel.length?`<div class="p-sec">History of this rule</div><div class="tl">${[...rel,c].sort((a,b)=>entryDate(a).localeCompare(entryDate(b))).map(r=>`<div class="tl-item" ${r===c?'style="font-weight:700"':`onclick="openEntry('${esc(r.id)}')"`}>${fmtDate(entryDate(r))} <span style="color:var(--text-faint)">${entryDateKind(r)}</span><br>${esc((r.title||'').slice(0,120))}</div>`).join('')}</div>`:''}
     ${ia?`<div class="p-sec">Impact analysis</div><div style="font-size:12px;line-height:1.6"><strong>What changed:</strong> ${esc(ia.what_changed)}<br><strong>Acquirer impact:</strong> ${esc(ia.acquirer_impact)}<br><strong>Cross-border:</strong> ${esc(ia.cross_border_impact)}</div>`:''}
     <div class="p-sec">Action &amp; ownership</div>
@@ -1088,12 +1112,12 @@ function downloadCSV(name,rows,cols){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+out],{type:'text/csv'}));a.download=name+'-'+new Date().toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
 function exportCL(){
-  const rows=allLog().filter(clMatches).map(c=>({date:entryDate(c),date_kind:entryDateKind(c),market:c.market,network:c.network,fee_type:feeLabel(c),card_type:cardOf(c),verticals:vertsOf(c),cnp:c.cnp,title:c.title,summary:c.summary,action_status:actLabel((ACTIONS[c.id]||{}).status),action_owner:(ACTIONS[c.id]||{}).owner||'',action_note:(ACTIONS[c.id]||{}).note||'',effective_date:c.effective_date||'',source:c.source_name,url:c.source_url,verified:c.reviewed===true?'yes':'no'}));
+  const rows=allLog().filter(clMatches).map(c=>({date:entryDate(c),date_kind:entryDateKind(c),market:c.market,network:c.network,fee_type:feeLabel(c),card_type:cardOf(c),verticals:vertsOf(c),cnp:c.cnp,title:c.title,summary:c.summary,source:srcLabel(c),source_name:c.source_name||'',source_link:c.source_url||'',source_reference:c.event_id||c.id,published_date:c.published_date||'',captured_at:(c.first_seen_at||c.detected_at||''),how_captured:howCaptured(c),action_status:actLabel((ACTIONS[c.id]||{}).status),action_owner:(ACTIONS[c.id]||{}).owner||'',action_note:(ACTIONS[c.id]||{}).note||'',effective_date:c.effective_date||'',source:c.source_name,url:c.source_url,verified:c.reviewed===true?'yes':'no'}));
   downloadCSV('flyscout-change-log',rows,Object.keys(rows[0]||{date:1}));
 }
 function exportRL(){
   const rows=filteredRateLines().map(r=>({markets:(r.markets_affected||r.markets||[]),network:r.network,fee_type:FEE_LABELS[feeOf(r)]||feeOf(r),line:r.name,old:r.old_raw,new:r.new_raw,delta_bps:r.delta_bps,effective_date:r.effective_date,removed:r.removed?'yes':''}));
-  downloadCSV('flyscout-rate-lines',rows,Object.keys(rows[0]||{line:1}));
+  downloadCSV('flyscout-rate-lines',rows.map(x=>Object.assign(x,{source:'Stripe network cost updates (private)'})),Object.keys(rows[0]||{line:1}));
 }
 
 // ── GLOSSARY ──────────────────────────────────────────────────────
@@ -1226,7 +1250,7 @@ function renderRateLines(){
   const shown=rows.slice(0,RLF.limit);
   const nm=r=>esc(r.name||r.line||r.fee_name||r.label||r.description||r.title||'');
   el.innerHTML=`<div style="overflow-x:auto"><table class="rl-table"><thead><tr><th>Market</th><th>Network</th><th>Fee</th><th>Line</th><th>Old</th><th>New</th><th>Change</th><th>Effective</th></tr></thead><tbody>${
-    shown.map(r=>`<tr><td>${esc((r.markets_affected||r.markets||[r.market]).join(', '))}</td><td>${esc(r.network)}</td><td>${esc(FEE_LABELS[feeOf(r)]||feeOf(r))}</td><td>${nm(r)}${r.removed?' <span class="badge b-upcoming">removed</span>':''}${r.card_category?`<div class="cl-sub">${esc(r.card_category)}</div>`:''}</td><td>${esc(r.old_raw||'—')}</td><td>${esc(r.new_raw||'—')}</td><td>${rlDelta(r)}</td><td>${fmtDate(r.effective_date)}</td></tr>`).join('')
+    shown.map(r=>`<tr><td>${esc((r.markets_affected||r.markets||[r.market]).join(', '))}</td><td>${esc(r.network)}</td><td>${esc(FEE_LABELS[feeOf(r)]||feeOf(r))}</td><td>${nm(r)}${r.removed?' <span class="badge b-upcoming">removed</span>':''}${(r.card_category||r.update_type)?`<div class="cl-sub">${esc([r.card_category,r.update_type,r.country_raw].filter(Boolean).join(' · '))}</div>`:''}</td><td>${esc(r.old_raw||'—')}</td><td>${esc(r.new_raw||'—')}</td><td>${rlDelta(r)}</td><td>${fmtDate(r.effective_date)}</td></tr>`).join('')
   }</tbody></table></div>${rows.length>shown.length?`<button class="s-btn" style="margin-top:10px" onclick="RLF.limit+=300;renderRateLines()">Show 300 more</button>`:''}`;
 }
 
