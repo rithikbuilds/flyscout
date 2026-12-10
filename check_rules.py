@@ -750,6 +750,14 @@ def check_source(source, snapshots, changes_store):
     if additions:
         new_snippet = additions[0][:400]
 
+    kw, focus_text = None, ""
+    if additions:
+        _a = additions[0]; _l = _a.lower()
+        kw = next((w for w in RELEVANT_WORDS if w in _l), "fees")
+        _i = _l.find(kw)
+        focus_text = _a[max(0, _i-110):_i+190].strip()
+        new_snippet = focus_text
+
     change = {
         "id": f"chg_{sid}_{int(datetime.now().timestamp())}",
         "market": source["market"], "network": source["network"],
@@ -757,8 +765,8 @@ def check_source(source, snapshots, changes_store):
         "fee_type": _best_label(text, FEE_TYPE_KEYWORDS) or category,
         "card_type": _best_label(text, CARD_TYPE_KEYWORDS) or "unspecified",
         "verticals": _best_label(text, VERTICAL_KEYWORDS, multi=True),
-        "title": (f"{source['name']}: " + additions[0][:110]) if additions else f"{source['name']} — rate figures changed",
-        "summary": (f"New text on {source['name']}: " + " ".join(additions[:2])[:500]) if additions
+        "title": (f"{source['name'].split(' — ')[0]}: new content mentioning {kw}") if additions else f"{source['name']} — rate figures changed",
+        "summary": (f"New text appeared on the source page. Excerpt: \u201c{focus_text}\u201d Open the source to confirm whether this is a real fee or rule change.") if additions
                    else f"Rate figures changed on {source['name']}: {old_val} → {new_val}.",
         "old_value": old_val, "new_value": new_val,
         "trigger": trigger, "effective_date": None, "detected_at": now_iso(),
