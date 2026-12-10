@@ -357,7 +357,7 @@ a:hover{text-decoration:underline}
     <div class="page-title">Coming up</div>
     <div class="page-sub">Flywire-specific — grounded in your cross-border CNP corridors across education, healthcare &amp; travel · sourced from verified regulatory evidence</div>
     <div id="pred-cal"></div>
-    <div style="font-size:13px;font-weight:800;color:var(--navy);margin:18px 0 8px">Standing regulatory watch</div>
+    
     <div id="pred-list"></div>
   </div>
 
@@ -477,6 +477,10 @@ let UPLOADS=[];
 function useReal(c){return isStripe(c)||c.auto_detected===false||!!c.published_date;}
 function entryDate(c){return c.published_date||c.effective_date||(c.detected_at||'').slice(0,10);}
 function entryDateKind(c){return c.published_date?'published':c.effective_date?'effective':'detected';}
+function whenTag(c){const d=c.effective_date;if(!d)return '<span style="color:var(--text-faint);white-space:nowrap">date not stated</span>';
+  const today=new Date().toISOString().slice(0,10);const n=Math.round((Date.parse(d)-Date.parse(today))/864e5);
+  if(n>=0)return `<span style="color:#B45309;font-weight:700;white-space:nowrap">starts ${fmtDate(d)} · ${n===0?'today':'in '+n+' days'}</span>`;
+  return `<span style="color:var(--text-faint);white-space:nowrap">in force since ${fmtDate(d)}</span>`;}
 function fmtDate(d){if(!d)return '—';const t=new Date(d+(d.length===10?'T00:00:00Z':''));return isNaN(t)?esc(d):t.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});}
 function allLog(){return CHANGES.concat(STRIPE,UPLOADS);}
 // A "page change" = the tracker saw a source page change but extracted no real rate change
@@ -798,7 +802,7 @@ function renderFreshness(){
     return `<div style="flex:1;min-width:210px;padding:9px 13px;border:1px solid ${col}55;background:${bg};border-radius:10px"><div style="font-size:11px;color:var(--text-muted)">${n} — last pasted</div><div style="font-weight:800;color:${col};font-size:14px">${iso==null?'Never':agoText(iso)}</div><div style="font-size:11px;color:var(--text-muted)">${iso==null?'Nothing loaded yet. Paste it in Update data.':d>7?'Overdue. Paste the latest page now (Update data).':'Paste again weekly so nothing is missed.'}</div></div>`;};
   el.innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${src.map(chip).join('')}</div>`;
   const nw=realLog().filter(isNew).sort((a,b)=>fts(b).localeCompare(fts(a)));
-  nb.innerHTML=nw.length?`<div class="card" style="margin-bottom:12px;border-left:4px solid #1D4ED8"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-weight:800">${nw.length} new since you last marked things as seen <span style="font-weight:400;color:var(--text-muted);font-size:12px">(${fmtDate(SEENAT.slice(0,10))})</span></div><div><button class="s-btn" onclick="showView('changelog');setView('new')">Show all</button> <button class="s-btn" onclick="markSeen()">Mark all as seen</button></div></div>${nw.slice(0,5).map(c=>`<div onclick="openEntry('${esc(c.id)}')" style="cursor:pointer;display:flex;gap:8px;align-items:baseline;padding:5px 0;border-top:1px solid var(--border-soft);font-size:12px"><span class="badge b-market">${esc(c.market)}</span>${srcBadge(c)}<span>${esc((c.title||'').slice(0,110))}</span></div>`).join('')}${nw.length>5?`<div style="font-size:11.5px;color:var(--text-muted);padding-top:4px">…and ${nw.length-5} more</div>`:''}</div>`:`<div style="font-size:11.5px;color:#15803D;margin-bottom:10px">✓ Nothing new since you last marked things as seen${SEENAT?' ('+fmtDate(SEENAT.slice(0,10))+')':''}.</div>`;
+  nb.innerHTML=nw.length?`<div class="card" style="margin-bottom:12px;border-left:4px solid #1D4ED8"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-weight:800">${nw.length} new since you last marked things as seen <span style="font-weight:400;color:var(--text-muted);font-size:12px">(${fmtDate(SEENAT.slice(0,10))})</span></div><div><button class="s-btn" onclick="showView('changelog');setView('new')">Show all</button> <button class="s-btn" onclick="markSeen()">Mark all as seen</button></div></div>${nw.slice(0,5).map(c=>`<div onclick="openEntry('${esc(c.id)}')" style="cursor:pointer;display:flex;gap:8px;align-items:baseline;padding:5px 0;border-top:1px solid var(--border-soft);font-size:12px"><span class="badge b-market">${esc(c.market)}</span>${srcBadge(c)}<span style="flex:1">${esc((c.title||'').slice(0,110))}</span>${whenTag(c)}</div>`).join('')}${nw.length>5?`<div style="font-size:11.5px;color:var(--text-muted);padding-top:4px">…and ${nw.length-5} more</div>`:''}</div>`:`<div style="font-size:11.5px;color:#15803D;margin-bottom:10px">✓ Nothing new since you last marked things as seen${SEENAT?' ('+fmtDate(SEENAT.slice(0,10))+')':''}.</div>`;
 }
 function renderImportHistory(){
   const el=document.getElementById('import-history');if(!el)return;
@@ -983,7 +987,7 @@ function renderAttention(){
   const today=new Date().toISOString().slice(0,10);
   const items=allLog().filter(c=>priorityOf(c).level==='High'&&(!c.effective_date||c.effective_date>=today||c.effective_date>=new Date(Date.now()-90*864e5).toISOString().slice(0,10)))
     .sort((a,b)=>priorityOf(b).score-priorityOf(a).score||(a.effective_date||'9999').localeCompare(b.effective_date||'9999')).slice(0,6);
-  el.innerHTML=items.length?items.map(c=>`<div class="attn" onclick="openEntry('${esc(c.id)}')">${priBadge(c)}<span class="badge b-market">${esc(c.market)}</span> ${srcBadge(c)}<span style="flex:1">${esc((c.title||'').slice(0,115))}</span><span style="color:var(--text-faint);white-space:nowrap">${c.effective_date?fmtDate(c.effective_date):''}</span></div>`).join(''):'<div style="font-size:12px;color:var(--text-muted)">No high-priority changes in the loaded data.</div>';
+  el.innerHTML=items.length?items.map(c=>`<div class="attn" onclick="openEntry('${esc(c.id)}')">${priBadge(c)}<span class="badge b-market">${esc(c.market)}</span> ${srcBadge(c)}<span style="flex:1">${esc((c.title||'').slice(0,115))}</span>${whenTag(c)}</div>`).join(''):'<div style="font-size:12px;color:var(--text-muted)">No high-priority changes in the loaded data.</div>';
 }
 function renderMatrix(){
   const el=document.getElementById('matrix');if(!el)return;
@@ -1023,8 +1027,8 @@ function digestData(){
 function renderDigest(){
   const el=document.getElementById('digest');if(!el)return;
   const d=digestData();
-  const li=c=>`<div style="padding:4px 0;font-size:12px"><span class="badge b-market">${esc(c.market)}</span> ${srcBadge(c)} <span class="badge ${feeClass(c)}">${esc(feeLabel(c))}</span> ${esc((c.title||'').slice(0,100))}</div>`;
-  el.innerHTML=`<div style="font-size:11px;font-weight:800;text-transform:uppercase;color:var(--text-faint);margin:4px 0">New or added in the last 7 days (${d.fresh.length})</div>${d.fresh.map(li).join('')||'<div style="font-size:12px;color:var(--text-muted)">Nothing new.</div>'}
+  const li=c=>`<div style="padding:4px 0;font-size:12px"><span class="badge b-market">${esc(c.market)}</span> ${srcBadge(c)} <span class="badge ${feeClass(c)}">${esc(feeLabel(c))}</span> ${esc((c.title||'').slice(0,100))} · ${whenTag(c)}</div>`;
+  el.innerHTML=`<div style="font-size:11px;font-weight:800;text-transform:uppercase;color:var(--text-faint);margin:4px 0">Added to FlyScout in the last 7 days (${d.fresh.length}) — check the date on each, it may already be in force</div>${d.fresh.map(li).join('')||'<div style="font-size:12px;color:var(--text-muted)">Nothing new.</div>'}
   <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:var(--text-faint);margin:10px 0 4px">Taking effect in the next 30 days (${d.soon.length})</div>${d.soon.map(li).join('')||'<div style="font-size:12px;color:var(--text-muted)">Nothing in the next 30 days.</div>'}
   <div style="font-size:12px;color:var(--text-muted);margin-top:10px">${d.unverified} entries still unverified.</div>`;
 }
@@ -1560,7 +1564,7 @@ function renderForwardCalendar(){
   const today=new Date().toISOString().slice(0,10);
   const MK=['US','UK','EU','AU','SG','CA','JP','APAC','GLOBAL'];
   const months=[];const d0=new Date();for(let i=0;i<12;i++){const d=new Date(Date.UTC(d0.getUTCFullYear(),d0.getUTCMonth()+i,1));months.push(d.toISOString().slice(0,7));}
-  const inM=m=>log.filter(c=>c.effective_date.slice(0,7)===m&&c.effective_date>=today.slice(0,7)+'-01');
+  const inM=m=>log.filter(c=>c.effective_date.slice(0,7)===m&&c.effective_date>=today);
   const upcoming=log.filter(c=>c.effective_date>=today);
   const dated=log.length,aprOct=log.filter(c=>['04','10'].includes(c.effective_date.slice(5,7))).length;
   const hi=upcoming.filter(c=>priorityOf(c).level==='High').length;
@@ -1596,7 +1600,10 @@ function renderPredictions() {
 
   const netClass = { Visa: 'b-visa', Mastercard: 'b-mc', Both: 'b-both' };
 
-  el.innerHTML = FLYWIRE_PREDICTIONS.map(p => {
+  const todayS=new Date().toISOString().slice(0,10);
+  const etaD=p=>{const m=/^(\d{4}-\d{2}-\d{2})/.exec(p.eta||'');return m?m[1]:null;};
+  const inForce=p=>{const d=etaD(p);return !!d&&d<=todayS;};
+  const renderCard = p => {
     const u = urgencyConfig[p.urgency] || urgencyConfig.low;
     const actionedAt = getPredActioned(p.id);
     const isActioned = !!actionedAt;
@@ -1608,12 +1615,13 @@ function renderPredictions() {
       <div style="display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">
         ${isActioned
           ? `<span class="badge" style="background:var(--green-bg);color:var(--green);border:1px solid #BBF7D0">✓ Team actioned ${actionedDate}</span>`
+          : inForce(p) ? `<span class="badge" style="background:var(--bg-soft);color:var(--text-muted);border:1px solid var(--border)">✓ Already in force — reference</span>`
           : `<span class="badge" style="background:${u.bg};color:${u.color};border:1px solid ${u.border}">${u.label}</span>`
         }
         <span class="badge b-market">${p.market}</span>
         <span class="badge ${netClass[p.network]||'b-both'}">${p.network}</span>
         <span class="badge b-interchange">${p.category}</span>
-        <span style="margin-left:auto;font-size:10px;color:var(--text-faint);font-family:'JetBrains Mono',monospace;padding-top:3px">${p.eta}</span>
+        <span style="margin-left:auto;font-size:10px;color:var(--text-faint);font-family:'JetBrains Mono',monospace;padding-top:3px">${inForce(p)?'in force since '+fmtDate(etaD(p)):esc(p.eta)}</span>
       </div>
 
       <div style="font-size:14px;font-weight:700;color:var(--navy);margin-bottom:6px">${p.title}</div>
@@ -1648,7 +1656,13 @@ function renderPredictions() {
         </button>
       </div>
     </div>`;
-  }).join('');
+  };
+  const sec=(t,sub,L)=>L.length?`<div style="font-size:13px;font-weight:800;color:var(--navy);margin:18px 0 2px">${t} <span style="font-weight:500;color:var(--text-muted)">(${L.length})</span></div><div style="font-size:11.5px;color:var(--text-muted);margin-bottom:8px">${sub}</div>${L.map(renderCard).join('')}`:'';
+  const A=FLYWIRE_PREDICTIONS.filter(p=>!etaD(p)),B=FLYWIRE_PREDICTIONS.filter(p=>etaD(p)&&!inForce(p)),C=FLYWIRE_PREDICTIONS.filter(inForce);
+  el.innerHTML=sec('Waiting on a decision, or still being watched','No date confirmed yet. These could land at any time.',A)
+    +sec('Confirmed, takes effect later','The date is in the future.',B)
+    +(C.length?`<details style="margin-top:18px"><summary style="cursor:pointer;font-size:13px;font-weight:800;color:var(--navy)">Already in force (${C.length}) <span style="font-weight:500;color:var(--text-muted)">— background only, nothing here is coming</span></summary><div style="margin-top:10px">${C.map(renderCard).join('')}</div></details>`:'')
+    +(!A.length&&!B.length?'<div style="font-size:12px;color:var(--text-muted);margin:12px 0">Nothing pending in the standing watch list.</div>':'');
 }
 
 
