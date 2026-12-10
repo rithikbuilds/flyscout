@@ -202,14 +202,14 @@ a:hover{text-decoration:underline}
 <header class="topbar">
   <div class="brand"><div class="brand-icon">⬡</div><span>FlyScout</span></div>
   <nav class="nav">
-    <div class="nav-item active" onclick="showView('dashboard',this)">Dashboard</div>
-    <div class="nav-item" onclick="showView('changelog',this)">Change Log</div>
-    <div class="nav-item" onclick="showView('ratelines',this)">Rate Lines</div>
+    <div class="nav-item active" onclick="showView('dashboard',this)">Today</div>
+    <div class="nav-item" onclick="showView('changelog',this)">All changes</div>
+    <div class="nav-item" onclick="showView('ratelines',this)">Rates</div>
     <div class="nav-item" onclick="showView('trends',this)">Trends</div>
-    <div class="nav-item" onclick="showView('predictions',this)">Predictions</div>
+    <div class="nav-item" onclick="showView('predictions',this)">Coming up</div>
     <div class="nav-item" onclick="showView('chat',this)">Ask FlyScout</div>
     <div class="nav-item" onclick="showView('glossary',this)">Guide</div>
-    <div class="nav-item" onclick="showView('settings',this)">Settings</div>
+    <div class="nav-item" onclick="showView('settings',this)">Update data</div>
   </nav>
   <div class="topbar-right">
     <div class="live-pill" id="live-pill"><div class="live-dot"></div><span id="live-pill-txt">Loading...</span></div>
@@ -220,9 +220,12 @@ a:hover{text-decoration:underline}
 
   <!-- DASHBOARD -->
   <div class="view active" id="view-dashboard">
-    <div class="page-title">Card Network Rule Tracker</div>
-    <div class="page-sub">Interchange &amp; surcharge rule changes across US, UK, EU, Australia, Singapore, Canada, Japan — Visa, Mastercard &amp; American Express</div>
+    <div class="page-title">Today</div>
+    <div class="page-sub">What needs you right now, then what is coming. FlyScout tracks card fee changes (Visa, Mastercard, Amex) in US, UK, EU, Australia, Singapore, Canada and Japan.</div>
 
+    <div id="todo"></div>
+
+    <details style="margin-bottom:14px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--text-muted);margin-bottom:8px">More detail: data freshness, who owns what, totals</summary>
     <div id="fresh-bar"></div>
     <div id="new-bar"></div>
     <div id="mon-banner"></div>
@@ -235,11 +238,14 @@ a:hover{text-decoration:underline}
       <div class="stat-card"><div class="stat-val" id="st-predictions">—</div><div class="stat-label">Flywire corridors needing action</div><div class="stat-sub">Critical + high urgency</div></div>
     </div>
 
+    </details>
+
     <div class="bd-card" id="dash-empty" style="display:none;margin-bottom:14px"><div style="font-size:13px;line-height:1.7;color:var(--text-muted)"><strong style="color:var(--navy)">Nothing urgent in the tracked public sources.</strong><br>Network cost updates from Stripe, Fiserv and others are not public, so they show here only after they are loaded. Open <a href="#" onclick="showView('settings');return false">Settings</a> to load Stripe data or upload a document. Page changes the tracker could not read are under Change Log → <a href="#" onclick="setView('pages');showView('changelog');return false">Page changes to review</a>.</div></div>
     <div class="bd-card" id="card-attn" style="margin-bottom:14px"><div class="bd-title">🔥 Needs attention <span style="font-weight:500;color:var(--text-faint);font-size:11px">— highest priority for Flywire</span></div><div id="attention"></div></div>
     <div class="bd-card" id="card-week" style="margin-bottom:14px"><div class="bd-title">📰 This week <button class="s-btn" style="float:right;padding:4px 10px;font-size:11px" onclick="copyDigest()">Copy summary</button></div><div id="digest"></div></div>
     <div class="bd-card" id="card-up" style="margin-bottom:14px"><div class="bd-title">🗓 Coming up — effective in the next 12 months</div><div id="upcoming"></div></div>
 
+    <details style="margin-bottom:14px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--text-muted);margin-bottom:8px">More detail: exposure by market and vertical, breakdowns</summary>
     <div class="bd-card" id="card-mx" style="margin-bottom:14px"><div class="bd-title">🎯 Exposure by market and vertical <span style="font-weight:500;color:var(--text-faint);font-size:11px">— High and Medium priority changes. Click a cell to open them.</span></div><div id="matrix"></div></div>
 
     <div class="bd-grid">
@@ -248,11 +254,12 @@ a:hover{text-decoration:underline}
       <div class="bd-card"><div class="bd-title">📂 By Category</div><div id="bd-category"></div></div>
       <div class="bd-card"><div class="bd-title">⚡ By Trigger Type</div><div id="bd-trigger"></div></div>
     </div>
+    </details>
   </div>
 
   <!-- CHANGE LOG -->
   <div class="view" id="view-changelog">
-    <div class="page-title">Change Log</div>
+    <div class="page-title">All changes</div>
     <div class="page-sub">Every detected rule change, since Jan 2024 — newest first</div>
     <div class="views" id="cl-views"></div>
     <div class="fbar" id="cl-filters" style="margin-bottom:10px"></div>
@@ -266,7 +273,7 @@ a:hover{text-decoration:underline}
 
   <!-- RATE LINES (Stripe network cost lines: old vs new) -->
   <div class="view" id="view-ratelines">
-    <div class="page-title">Rate Lines</div>
+    <div class="page-title">Rates</div>
     <div class="page-sub">Individual interchange and scheme-fee lines, old vs new, with change in basis points</div>
     <div id="exposure"></div>
     <div class="fbar" id="rl-filters"></div>
@@ -345,7 +352,7 @@ a:hover{text-decoration:underline}
 
   <!-- PREDICTIONS -->
   <div class="view" id="view-predictions">
-    <div class="page-title">Predictions</div>
+    <div class="page-title">Coming up</div>
     <div class="page-sub">Flywire-specific — grounded in your cross-border CNP corridors across education, healthcare &amp; travel · sourced from verified regulatory evidence</div>
     <div id="pred-cal"></div>
     <div style="font-size:13px;font-weight:800;color:var(--navy);margin:18px 0 8px">Standing regulatory watch</div>
@@ -371,8 +378,15 @@ a:hover{text-decoration:underline}
   <div class="view" id="view-glossary">
     <div class="page-title">Guide</div>
     <div class="page-sub">How FlyScout works, and plain-English definitions</div>
+    <div class="chg-card" style="border-left:4px solid #0F766E"><div class="chg-title">Your weekly routine (about 10 minutes)</div><div class="chg-summary">
+      <strong>1. Update the data.</strong> Open <em>Update data</em>. In Stripe, open Network cost updates and click Copy for LLM. In Adyen, open News, select all and copy. Paste each one and press Import. Do this at least once a week, because these two sources are not automatic.<br>
+      <strong>2. Open Today.</strong> Work down the list <em>What needs you today</em>. Each line has a button that takes you to the right place.<br>
+      <strong>3. Give every important change an owner.</strong> Open it from <em>All changes</em>, pick a status (Assessing, Action required, Done) and write who is handling it and what they will do.<br>
+      <strong>4. Look ahead.</strong> <em>Coming up</em> shows what takes effect month by month, so pricing and finance can plan before costs move.<br>
+      <strong>5. Mark things as seen</strong> when you have reviewed them, so next time only the new items stand out.
+    </div></div>
     <div class="chg-card"><div class="chg-title">How FlyScout works</div><div class="chg-summary">
-      <strong>1. Collect.</strong> Three times a day a GitHub job reads public pages from regulators, Visa, Mastercard, Amex and payment-industry sources, and spots changes. Stripe, Fiserv and other restricted data is loaded by hand in Settings and stays in your browser.<br>
+      <strong>1. Collect.</strong> Three times a day a GitHub job reads public pages from regulators, Visa, Mastercard, Amex and payment-industry sources, and spots changes. Stripe, Fiserv and other restricted data is pasted in by hand under Update data and stays in your browser.<br>
       <strong>2. Classify.</strong> Each change gets a market, network, fee type (interchange, scheme fee and so on), card type, vertical and dates.<br>
       <strong>3. Prioritise.</strong> A rule-based score marks each change High, Medium or Low for Flywire. It rewards card-not-present, cross-border, education/healthcare/travel, bigger rate moves and changes taking effect soon.<br>
       <strong>4. Verify.</strong> Entries start as unverified. Anyone can open an entry, check it against the source and press Verify. Verification is saved in this browser only.<br>
@@ -385,7 +399,7 @@ a:hover{text-decoration:underline}
 
   <!-- SETTINGS -->
   <div class="view" id="view-settings">
-    <div class="page-title">Settings</div>
+    <div class="page-title">Update data</div>
     <div class="page-sub">Optional — FlyScout works fully without any keys configured</div>
     <div class="settings-card">
       <div class="s-label">Gemini API Key (optional)</div>
@@ -615,6 +629,24 @@ function showView(name, el) {
 }
 
 // ── DASHBOARD ─────────────────────────────────────────────────────
+function renderTodo(){
+  const el=document.getElementById('todo');if(!el)return;
+  const log=realLog(),rows=[];
+  [['stripe_network_cost_updates','Stripe'],['adyen_news','Adyen']].forEach(([t,n])=>{const iso=lastImport(t),d=daysAgo(iso);
+    if(iso==null)rows.push({lvl:2,t:`${n} data has not been loaded in this browser`,s:'Paste it so FlyScout can track those changes.',b:'Update data',g:"showView('settings')"});
+    else if(d>7)rows.push({lvl:d>14?3:2,t:`${n} data is ${d} days old`,s:'Paste the latest page so new changes are not missed.',b:'Update data',g:"showView('settings')"});});
+  const bad=window._monBad||[];
+  if(bad.length)rows.push({lvl:3,t:`${bad.length} automatic source${bad.length>1?'s are':' is'} not being checked`,s:'Changes there could be missed. See the red box under More detail.',b:'See which',g:"document.querySelector('#view-dashboard details').open=true"});
+  const now=new Date().toISOString().slice(0,10),in30=new Date(Date.now()+30*864e5).toISOString().slice(0,10);
+  const soon=log.filter(c=>c.effective_date&&c.effective_date>=now&&c.effective_date<=in30).length;
+  if(soon)rows.push({lvl:1,t:`${soon} change${soon>1?'s take':' takes'} effect in the next 30 days`,s:'These will hit costs first.',b:'See them',g:"showView('changelog');setView('upcoming')"});
+  const un=log.filter(isUntriaged).length;
+  if(un)rows.push({lvl:2,t:`${un} important change${un>1?'s have':' has'} no owner or decision yet`,s:'Open each one, pick a status and an owner.',b:'Assign owners',g:"showView('changelog');setView('untriaged')"});
+  const nw=log.filter(isNew).length;
+  if(nw)rows.push({lvl:1,t:`${nw} new since you last looked`,s:'Added by a paste or an automatic check.',b:'Review',g:"showView('changelog');setView('new')",b2:'Mark all as seen',g2:'markSeen()'});
+  const col={3:'#DC2626',2:'#D97706',1:'#2563EB'};
+  el.innerHTML=`<div class="card" style="margin-bottom:14px"><div style="font-weight:800;font-size:15px;margin-bottom:8px">What needs you today</div>`+(rows.length?rows.sort((a,b)=>b.lvl-a.lvl).map(r=>`<div style="display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--border-soft)"><span style="width:10px;height:10px;border-radius:50%;background:${col[r.lvl]};flex:none"></span><div style="flex:1"><div style="font-weight:700;font-size:13px">${r.t}</div><div style="font-size:11.5px;color:var(--text-muted)">${r.s}</div></div><button class="s-btn" onclick="${r.g}">${r.b}</button>${r.b2?`<button class="s-btn" style="background:#fff;color:var(--navy);border:1px solid var(--border)" onclick="${r.g2}">${r.b2}</button>`:''}</div>`).join(''):`<div style="color:#15803D;font-weight:700;padding:6px 0">✓ You are all caught up. Data is fresh and nothing is waiting for you.</div>`)+`</div>`;
+}
 function renderActionSummary(){
   const el=document.getElementById('act-summary');if(!el)return;
   const log=realLog();
@@ -628,6 +660,7 @@ function renderActionSummary(){
 function renderDashboard() {
   renderActionSummary();
   renderFreshness();
+  renderTodo();
   const total = realLog().length;
   document.getElementById('st-total').textContent = total;
   const pg=allLog().length-total;document.getElementById('st-total-sub').textContent=pg?`plus ${pg} page changes to review`:'Since Jan 2024';
@@ -752,7 +785,7 @@ function renderFreshness(){
   const el=document.getElementById('fresh-bar'),nb=document.getElementById('new-bar');if(!el)return;
   const src=[['stripe_network_cost_updates','Stripe'],['adyen_news','Adyen']];
   const chip=([t,n])=>{const iso=lastImport(t);const d=daysAgo(iso);const col=iso==null?'#B91C1C':d>14?'#B91C1C':d>7?'#B45309':'#15803D';const bg=iso==null?'#FEF2F2':d>14?'#FEF2F2':d>7?'#FFFBEB':'#F0FDF4';
-    return `<div style="flex:1;min-width:210px;padding:9px 13px;border:1px solid ${col}55;background:${bg};border-radius:10px"><div style="font-size:11px;color:var(--text-muted)">${n} — last pasted</div><div style="font-weight:800;color:${col};font-size:14px">${iso==null?'Never':agoText(iso)}</div><div style="font-size:11px;color:var(--text-muted)">${iso==null?'Nothing loaded yet. Paste it in Settings.':d>7?'Overdue. Paste the latest page now (Settings).':'Paste again weekly so nothing is missed.'}</div></div>`;};
+    return `<div style="flex:1;min-width:210px;padding:9px 13px;border:1px solid ${col}55;background:${bg};border-radius:10px"><div style="font-size:11px;color:var(--text-muted)">${n} — last pasted</div><div style="font-weight:800;color:${col};font-size:14px">${iso==null?'Never':agoText(iso)}</div><div style="font-size:11px;color:var(--text-muted)">${iso==null?'Nothing loaded yet. Paste it in Update data.':d>7?'Overdue. Paste the latest page now (Update data).':'Paste again weekly so nothing is missed.'}</div></div>`;};
   el.innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${src.map(chip).join('')}</div>`;
   const nw=realLog().filter(isNew).sort((a,b)=>fts(b).localeCompare(fts(a)));
   nb.innerHTML=nw.length?`<div class="card" style="margin-bottom:12px;border-left:4px solid #1D4ED8"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-weight:800">${nw.length} new since you last marked things as seen <span style="font-weight:400;color:var(--text-muted);font-size:12px">(${fmtDate(SEENAT.slice(0,10))})</span></div><div><button class="s-btn" onclick="showView('changelog');setView('new')">Show all</button> <button class="s-btn" onclick="markSeen()">Mark all as seen</button></div></div>${nw.slice(0,5).map(c=>`<div onclick="openEntry('${esc(c.id)}')" style="cursor:pointer;display:flex;gap:8px;align-items:baseline;padding:5px 0;border-top:1px solid var(--border-soft);font-size:12px"><span class="badge b-market">${esc(c.market)}</span><span style="min-width:70px;color:var(--text-muted)">${esc(srcLabel(c))}</span><span>${esc((c.title||'').slice(0,110))}</span></div>`).join('')}${nw.length>5?`<div style="font-size:11.5px;color:var(--text-muted);padding-top:4px">…and ${nw.length-5} more</div>`:''}</div>`:`<div style="font-size:11.5px;color:#15803D;margin-bottom:10px">✓ Nothing new since you last marked things as seen${SEENAT?' ('+fmtDate(SEENAT.slice(0,10))+')':''}.</div>`;
@@ -1039,7 +1072,7 @@ async function renderSourceHealth(){
     if(!ids.length){el.textContent='No checks recorded yet.';return;}
     const mb=document.getElementById('mon-banner');
     if(mb){const now=Date.now();const stale=ids.filter(id=>{const t=Date.parse((j[id]||{}).checked_at||'');return !t||now-t>36*36e5;});const fail=ids.filter(id=>((j[id]||{}).consecutive_failures||0)>=2);
-      const bad=[...new Set([...stale,...fail])];
+      const bad=[...new Set([...stale,...fail])];window._monBad=bad;if(typeof renderTodo==='function')renderTodo();
       mb.innerHTML=bad.length?`<div style="background:#FEF2F2;border:1px solid #FCA5A5;color:#991B1B;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:12.5px;line-height:1.6"><strong>Monitoring gap: ${bad.length} of ${ids.length} sources not checked successfully.</strong> Changes at these sources may be missed until they recover: ${bad.map(esc).join(', ')}. Check the Actions tab in GitHub, or review these sources by hand.</div>`:`<div style="font-size:11.5px;color:#15803D;margin-bottom:10px">✓ All ${ids.length} monitored sources checked successfully in the last 36 hours.</div>`;}
     el.innerHTML=ids.sort().map(id=>{const v=j[id]||{};const f=v.consecutive_failures||0;
       return `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border-soft)"><span style="font-family:var(--fm)">${esc(id)}</span><span>${v.checked_at?'checked '+timeAgo(v.checked_at):'never checked'} · ${f?`<strong style="color:#B91C1C">${f} failures in a row</strong>`:'<span style="color:#15803D">OK</span>'}</span></div>`;}).join('');
@@ -1112,7 +1145,7 @@ function renderRateLines(){
   if(!f) return;
   if(!RATELINES.length){
     f.innerHTML='';cnt.textContent='';
-    el.innerHTML='<div class="empty"><div class="empty-icon">📄</div><p>No rate lines loaded. Open Settings and load <strong>stripe-rate-lines.json</strong> (private, stays in your browser).</p></div>';
+    el.innerHTML='<div class="empty"><div class="empty-icon">📄</div><p>No rate lines loaded. Go to <strong>Update data</strong> and paste the Stripe page (private, stays in your browser).</p></div>';
     return;
   }
   if(!f.dataset.built){
@@ -1245,7 +1278,7 @@ async function handleDocUpload(){
   if(!(await idbSet('uploads',UPLOADS))) failed.push('could not save to browser storage');
   document.getElementById('cl-filters2').dataset.built='';
   renderAll();
-  st.textContent=`Added ${added} possible fee changes.`+(failed.length?' Problems: '+failed.join('; '):'')+' Review them in the Change Log (Source: Uploaded file).';
+  st.textContent=`Added ${added} possible fee changes.`+(failed.length?' Problems: '+failed.join('; '):'')+' Review them in All changes (Source: Uploaded file).';
 }
 function renderUploadStatus(){const el=document.getElementById('doc-status');if(el&&UPLOADS.length&&!/Added|Reading/.test(el.textContent))el.textContent=UPLOADS.length+' uploaded entries saved in this browser';}
 function clearUploads(){UPLOADS=[];idbSet('uploads',[]);try{localStorage.removeItem('fs_uploads');}catch(e){}document.getElementById('cl-filters2').dataset.built='';document.getElementById('doc-status').textContent='Uploaded entries removed';renderAll();}
@@ -1976,8 +2009,8 @@ function renderMovesChart(canvas,legEl,emptyEl){
   rows=rows.sort((a,b)=>Math.abs(b.delta_bps)-Math.abs(a.delta_bps)).slice(0,15);
   if(sub)sub.textContent='Biggest rate-line moves from Stripe network cost updates · '+(trendMarket==='all'?'all markets':trendMarket)+' · '+rows.length+' lines shown';
   const note=document.getElementById('chart-note');
-  if(note)note.innerHTML='Each bar is one fee line that changes. Red = cost increase, green = decrease, in basis points (100 bps = 1%). Source: Stripe network cost updates (private, loaded in Settings). Effective dates differ, so hover for details.';
-  if(!rows.length){canvas.style.display='none';emptyEl.style.display='block';emptyEl.innerHTML='No rate-line moves to show.<br><span style="font-size:11px">Load stripe-rate-lines.json in Settings, or broaden the Market and Network filters.</span>';if(legEl)legEl.innerHTML='';return;}
+  if(note)note.innerHTML='Each bar is one fee line that changes. Red = cost increase, green = decrease, in basis points (100 bps = 1%). Source: Stripe network cost updates (private, loaded in Update data). Effective dates differ, so hover for details.';
+  if(!rows.length){canvas.style.display='none';emptyEl.style.display='block';emptyEl.innerHTML='No rate-line moves to show.<br><span style="font-size:11px">Paste the Stripe page in Update data, or broaden the Market and Network filters.</span>';if(legEl)legEl.innerHTML='';return;}
   canvas.style.display='';canvas.style.maxHeight='980px';emptyEl.style.display='none';
   rateChartInst=new Chart(canvas.getContext('2d'),{type:'bar',data:{labels:rows.map(r=>{const n=String(r.name||'');const mk=(r.markets_affected||r.markets||[])[0]||'';const l=[(mk?mk+' · ':'')+n.slice(0,44)];if(n.length>44)l.push(n.slice(44,92));if(r.card_category)l.push(String(r.card_category).slice(0,58)+(String(r.card_category).length>58?'…':''));l.push('effective '+(r.effective_date||'n/a'));return l;}),datasets:[{data:rows.map(r=>Math.round(r.delta_bps*100)/100),backgroundColor:rows.map(r=>r.delta_bps>0?'#DC2626CC':'#16A34ACC')}]},
     options:{indexAxis:'y',responsive:true,aspectRatio:0.9,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const r=rows[c.dataIndex];return [` ${r.old_raw||'—'} → ${r.new_raw||'—'} (${c.parsed.x>0?'+':''}${c.parsed.x} bps)`,` Effective ${r.effective_date||'n/a'} · ${(r.markets_affected||r.markets||[]).join(', ')}`];}}}},
