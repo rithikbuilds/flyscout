@@ -1,8 +1,8 @@
 {
   "_meta": {
-    "computed_at": "2026-12-10T07:28:33.126800+00:00",
+    "computed_at": "2026-12-11T03:09:05.290260+00:00",
     "method": "Flywire-specific rule-based engine — corridor/impact/action from FLYWIRE_INTEL templates, urgency/confidence/ETA derived from change log trigger types and effective dates",
-    "count": 10
+    "count": 11
   },
   "predictions": [
     {
@@ -24,7 +24,7 @@
         "seed_au_003",
         "seed_au_004"
       ],
-      "computed_at": "2026-12-10T07:28:33.126733+00:00",
+      "computed_at": "2026-12-11T03:09:05.077321+00:00",
       "is_stale": false
     },
     {
@@ -46,7 +46,7 @@
         "seed_us_003",
         "seed_us_006"
       ],
-      "computed_at": "2026-12-10T07:28:33.126685+00:00",
+      "computed_at": "2026-12-11T03:09:05.077276+00:00",
       "is_stale": false
     },
     {
@@ -67,7 +67,7 @@
       "evidence_ids": [
         "seed_us_004"
       ],
-      "computed_at": "2026-12-10T07:28:33.126698+00:00",
+      "computed_at": "2026-12-11T03:09:05.077289+00:00",
       "is_stale": false
     },
     {
@@ -89,7 +89,7 @@
         "seed_uk_001",
         "seed_uk_002"
       ],
-      "computed_at": "2026-12-10T07:28:33.126711+00:00",
+      "computed_at": "2026-12-11T03:09:05.077300+00:00",
       "is_stale": true
     },
     {
@@ -110,7 +110,7 @@
       "evidence_ids": [
         "seed_known_au_debit_cnp"
       ],
-      "computed_at": "2026-12-10T07:28:33.126795+00:00",
+      "computed_at": "2026-12-11T03:09:05.077354+00:00",
       "is_stale": false
     },
     {
@@ -132,7 +132,7 @@
         "seed_eu_001",
         "seed_eu_002"
       ],
-      "computed_at": "2026-12-10T07:28:33.126721+00:00",
+      "computed_at": "2026-12-11T03:09:05.077310+00:00",
       "is_stale": false
     },
     {
@@ -154,7 +154,7 @@
         "seed_ca_001",
         "seed_ca_002"
       ],
-      "computed_at": "2026-12-10T07:28:33.126761+00:00",
+      "computed_at": "2026-12-11T03:09:05.077328+00:00",
       "is_stale": false
     },
     {
@@ -176,7 +176,7 @@
         "seed_known_ca_smb_credit",
         "seed_known_ca_smb_debit"
       ],
-      "computed_at": "2026-12-10T07:28:33.126770+00:00",
+      "computed_at": "2026-12-11T03:09:05.077334+00:00",
       "is_stale": false
     },
     {
@@ -198,7 +198,28 @@
         "seed_jp_001",
         "seed_known_jp_debit"
       ],
-      "computed_at": "2026-12-10T07:28:33.126788+00:00",
+      "computed_at": "2026-12-11T03:09:05.077348+00:00",
+      "is_stale": false
+    },
+    {
+      "id": "fw_au_regulatory_gove",
+      "market": "AU",
+      "network": "Both",
+      "category": "regulatory",
+      "status": "open_consultation",
+      "urgency": "medium",
+      "confidence": 40,
+      "title": "RBA Review of Payments System Regulation: Issues Paper (Jun 2026), 75 submissions, prioritisation paper (Dec 2026)",
+      "eta": "TBC — awaiting regulatory decision",
+      "corridor": "Cross-border CNP payments across Flywire's market portfolio",
+      "impact": "Regulatory activity detected — review for impact on Flywire's card acceptance costs and rules.",
+      "action": "1. Review the tracked change for pricing/compliance implications.\n2. Escalate to Cards Network team if material rate or rule change confirmed.",
+      "evidence": "RBA Review of Payments System Regulation (detected 2026-12-10)",
+      "evidence_url": "https://www.rba.gov.au/payments-and-infrastructure/regulatory-reviews/review-of-payments-system-regulation-2026/",
+      "evidence_ids": [
+        "seed_au_rba_psr_review_2026"
+      ],
+      "computed_at": "2026-12-11T03:09:05.077360+00:00",
       "is_stale": false
     },
     {
@@ -219,7 +240,7 @@
       "evidence_ids": [
         "seed_sg_001"
       ],
-      "computed_at": "2026-12-10T07:28:33.126780+00:00",
+      "computed_at": "2026-12-11T03:09:05.077340+00:00",
       "is_stale": true
     }
   ]
