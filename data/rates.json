@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "computed_at": "2026-12-17T08:15:21.914089+00:00",
+    "computed_at": "2026-12-17T16:22:11.864054+00:00",
     "description": "Latest detected rates per market/network/category, extracted automatically from rule-changes.json. Only entries with extractable percentage values are included.",
     "entry_count": 11
   },
