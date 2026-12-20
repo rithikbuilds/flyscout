@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "computed_at": "2026-12-20T15:37:05.734053+00:00",
+    "computed_at": "2026-12-20T21:21:02.385859+00:00",
     "method": "Flywire-specific rule-based engine — corridor/impact/action from FLYWIRE_INTEL templates, urgency/confidence/ETA derived from change log trigger types and effective dates",
     "count": 11
   },
@@ -24,13 +24,13 @@
         "seed_au_003",
         "seed_au_004"
       ],
-      "computed_at": "2026-12-20T15:37:05.734005+00:00",
+      "computed_at": "2026-12-20T21:21:02.385774+00:00",
       "is_stale": false
     },
     {
       "id": "fw_us_interchange_regu",
       "market": "US",
-      "network": "Mastercard",
+      "network": "Both",
       "category": "interchange",
       "status": "confirmed",
       "urgency": "high",
@@ -46,7 +46,7 @@
         "seed_us_003",
         "seed_us_006"
       ],
-      "computed_at": "2026-12-20T15:37:05.733950+00:00",
+      "computed_at": "2026-12-20T21:21:02.385694+00:00",
       "is_stale": false
     },
     {
@@ -67,7 +67,7 @@
       "evidence_ids": [
         "seed_us_004"
       ],
-      "computed_at": "2026-12-20T15:37:05.733970+00:00",
+      "computed_at": "2026-12-20T21:21:02.385718+00:00",
       "is_stale": false
     },
     {
@@ -89,7 +89,7 @@
         "seed_uk_001",
         "seed_uk_002"
       ],
-      "computed_at": "2026-12-20T15:37:05.733982+00:00",
+      "computed_at": "2026-12-20T21:21:02.385736+00:00",
       "is_stale": true
     },
     {
@@ -110,7 +110,7 @@
       "evidence_ids": [
         "seed_known_au_debit_cnp"
       ],
-      "computed_at": "2026-12-20T15:37:05.734040+00:00",
+      "computed_at": "2026-12-20T21:21:02.385840+00:00",
       "is_stale": false
     },
     {
@@ -132,13 +132,13 @@
         "seed_eu_001",
         "seed_eu_002"
       ],
-      "computed_at": "2026-12-20T15:37:05.733993+00:00",
+      "computed_at": "2026-12-20T21:21:02.385753+00:00",
       "is_stale": false
     },
     {
       "id": "fw_ca_surcharge_netw",
       "market": "CA",
-      "network": "Visa",
+      "network": "Both",
       "category": "surcharge",
       "status": "monitoring",
       "urgency": "medium",
@@ -154,7 +154,7 @@
         "seed_ca_001",
         "seed_ca_002"
       ],
-      "computed_at": "2026-12-20T15:37:05.734012+00:00",
+      "computed_at": "2026-12-20T21:21:02.385785+00:00",
       "is_stale": false
     },
     {
@@ -176,13 +176,13 @@
         "seed_known_ca_smb_credit",
         "seed_known_ca_smb_debit"
       ],
-      "computed_at": "2026-12-20T15:37:05.734018+00:00",
+      "computed_at": "2026-12-20T21:21:02.385796+00:00",
       "is_stale": false
     },
     {
       "id": "fw_jp_interchange_netw",
       "market": "JP",
-      "network": "Mastercard",
+      "network": "Both",
       "category": "interchange",
       "status": "monitoring",
       "urgency": "medium",
@@ -198,7 +198,7 @@
         "seed_jp_001",
         "seed_known_jp_debit"
       ],
-      "computed_at": "2026-12-20T15:37:05.734033+00:00",
+      "computed_at": "2026-12-20T21:21:02.385828+00:00",
       "is_stale": false
     },
     {
@@ -219,7 +219,7 @@
       "evidence_ids": [
         "seed_au_rba_psr_review_2026"
       ],
-      "computed_at": "2026-12-20T15:37:05.734048+00:00",
+      "computed_at": "2026-12-20T21:21:02.385851+00:00",
       "is_stale": false
     },
     {
@@ -240,7 +240,7 @@
       "evidence_ids": [
         "seed_sg_001"
       ],
-      "computed_at": "2026-12-20T15:37:05.734025+00:00",
+      "computed_at": "2026-12-20T21:21:02.385812+00:00",
       "is_stale": true
     }
   ]
