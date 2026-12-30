@@ -11,7 +11,7 @@
       "CA",
       "JP"
     ],
-    "last_updated": "2026-12-30T17:32:02.998189+00:00"
+    "last_updated": "2026-12-30T23:27:01.381207+00:00"
   },
   "changes": [
     {
@@ -1129,6 +1129,62 @@
       "source_url": "https://merchants.fiserv.com/en-us/partner-solutions/card-brand-updates",
       "old_snippet": "Radware Bot Manager Captcha Let's make sure you're human Why am I seeing this? This image, known as a CAPTCHA, is designed to distinguish humans from bots through a series of images, words, and/or number-letter combinations. I'm human; why am I getting CAPTCHAs? 1. If you are att",
       "new_snippet": "nt Token Fee Cross Border: Effective July 2026, Visa will assess a Card-Present Token Fee on all domestic and cross-border approved Visa card-present token authorizations.",
+      "reviewed": false,
+      "auto_detected": true,
+      "impact_analysis": null
+    },
+    {
+      "id": "chg_us_mc_ic_1798673205",
+      "market": "US",
+      "network": "Mastercard",
+      "category": "interchange",
+      "cnp": true,
+      "fee_type": "interchange",
+      "card_type": "credit",
+      "verticals": [
+        "travel",
+        "insurance",
+        "utilities"
+      ],
+      "title": "Mastercard US Interchange Rates: new content mentioning interchange",
+      "summary": "New text appeared on the source page. Excerpt: “Mastercard Interchange Rates (2026) Skip to main content Skip to footer Opens in a new tab Credit Card Merchant Fees Mastercard Interchange Rates by Colin O'Keefe | Published: October 11, 2025 SHARE Ma” Open the source to confirm whether this is a real fee or rule change.",
+      "old_value": null,
+      "new_value": null,
+      "trigger": "network_policy_update",
+      "effective_date": null,
+      "detected_at": "2026-12-30T23:26:45.908877+00:00",
+      "source_name": "Mastercard US Interchange Rates — Merchant Cost Consulting",
+      "source_url": "https://merchantcostconsulting.com/lower-credit-card-processing-fees/mastercard-interchange-rates/",
+      "old_snippet": "Mastercard Interchange Rates (2026) Skip to main content Skip to footer Opens in a new tab Credit Card Merchant Fees Mastercard Interchange Rates (2026) by Colin O'Keefe | Published: October 11, 2025 SHARE Mastercard Interchange Rates (2026) Mastercard is one of the four major cr",
+      "new_snippet": "Mastercard Interchange Rates (2026) Skip to main content Skip to footer Opens in a new tab Credit Card Merchant Fees Mastercard Interchange Rates by Colin O'Keefe | Published: October 11, 2025 SHARE Ma",
+      "reviewed": false,
+      "auto_detected": true,
+      "impact_analysis": null
+    },
+    {
+      "id": "chg_mcc_visa_1798673210",
+      "market": "US",
+      "network": "Visa",
+      "category": "interchange",
+      "cnp": true,
+      "fee_type": "interchange",
+      "card_type": "credit",
+      "verticals": [
+        "b2b",
+        "restaurants",
+        "government"
+      ],
+      "title": "Visa Interchange Rates 2026: new content mentioning interchange",
+      "summary": "New text appeared on the source page. Excerpt: “Visa Interchange Rates (2026) Skip to main content Skip to footer Opens in a new tab Credit Card Merchant Fees Visa Interchange Rates by Colin O'Keefe | Published: October 17, 2025 SHARE Visa Int” Open the source to confirm whether this is a real fee or rule change.",
+      "old_value": null,
+      "new_value": null,
+      "trigger": "network_policy_update",
+      "effective_date": null,
+      "detected_at": "2026-12-30T23:26:50.534771+00:00",
+      "source_name": "Visa Interchange Rates 2026 — Merchant Cost Consulting",
+      "source_url": "https://merchantcostconsulting.com/lower-credit-card-processing-fees/visa-interchange-rates/",
+      "old_snippet": "Visa Interchange Rates (2026) Skip to main content Skip to footer Opens in a new tab Credit Card Merchant Fees Visa Interchange Rates (2026) by Colin O'Keefe | Published: October 17, 2025 SHARE Visa Interchange Rates (2026) Visa is one of the most commonly accepted credit cards i",
+      "new_snippet": "Visa Interchange Rates (2026) Skip to main content Skip to footer Opens in a new tab Credit Card Merchant Fees Visa Interchange Rates by Colin O'Keefe | Published: October 17, 2025 SHARE Visa Int",
       "reviewed": false,
       "auto_detected": true,
       "impact_analysis": null
