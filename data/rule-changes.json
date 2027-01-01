@@ -11,7 +11,7 @@
       "CA",
       "JP"
     ],
-    "last_updated": "2027-01-01T09:31:28.793087+00:00"
+    "last_updated": "2027-01-01T18:00:08.592642+00:00"
   },
   "changes": [
     {
@@ -1231,6 +1231,60 @@
       "trigger": "network_policy_update",
       "effective_date": null,
       "detected_at": "2027-01-01T09:31:26.408753+00:00",
+      "source_name": "Braintree/PayPal — Card network updates Fall 2026",
+      "source_url": "https://developer.paypal.com/braintree/articles/risk-and-security/compliance/network-updates/fall/2026",
+      "old_snippet": "Braintree SDK Docs Risk and Security Overview Chargebacks and Retrievals Overview Disputing Chargebacks Reducing Chargebacks Chargeback Reason Codes Card Brand Monitoring Programs Overview Visa Programs Visa Acquirer Monitoring Program Visa Fraud Monitoring Programs Mastercard Pr",
+      "new_snippet": "EU pricing changes – not Tokenized / no Authentication Year Scope Germany Dom/Intra Germany Inter Rest of Europe Dom/Intra Rest of Europe Inter Current CoF 7bps (cap €70 – decline only) — 5bps (cap €50) — Jan 2027 C",
+      "reviewed": false,
+      "auto_detected": true,
+      "impact_analysis": null
+    },
+    {
+      "id": "chg_us_mc_ic_1798826394",
+      "market": "US",
+      "network": "Mastercard",
+      "category": "interchange",
+      "cnp": true,
+      "fee_type": "interchange",
+      "card_type": "credit",
+      "verticals": [
+        "travel",
+        "insurance",
+        "utilities"
+      ],
+      "title": "Mastercard US Interchange Rates: new content mentioning interchange",
+      "summary": "New text appeared on the source page. Excerpt: “Mastercard Interchange Rates (2027) Skip to main content Skip to footer Opens in a new tab Credit Card Merchant Fees Mastercard Interchange Rates by Colin O'Keefe | Published: October 11, 2025 SHARE Ma” Open the source to confirm whether this is a real fee or rule change.",
+      "old_value": null,
+      "new_value": null,
+      "trigger": "network_policy_update",
+      "effective_date": null,
+      "detected_at": "2027-01-01T17:59:54.963985+00:00",
+      "source_name": "Mastercard US Interchange Rates — Merchant Cost Consulting",
+      "source_url": "https://merchantcostconsulting.com/lower-credit-card-processing-fees/mastercard-interchange-rates/",
+      "old_snippet": "Mastercard Interchange Rates (2026) Skip to main content Skip to footer Opens in a new tab Credit Card Merchant Fees Mastercard Interchange Rates by Colin O'Keefe | Published: October 11, 2025 SHARE Mastercard Interchange Rates Mastercard is one of the four major credit card netw",
+      "new_snippet": "Mastercard Interchange Rates (2027) Skip to main content Skip to footer Opens in a new tab Credit Card Merchant Fees Mastercard Interchange Rates by Colin O'Keefe | Published: October 11, 2025 SHARE Ma",
+      "reviewed": false,
+      "auto_detected": true,
+      "impact_analysis": null
+    },
+    {
+      "id": "chg_bt_netupd_fall26_1798826406",
+      "market": "US",
+      "network": "Both",
+      "category": "scheme_fee",
+      "cnp": true,
+      "fee_type": "tokenization",
+      "card_type": "debit",
+      "verticals": [
+        "b2b"
+      ],
+      "title": "Braintree/PayPal: new content mentioning tokeni",
+      "summary": "New text appeared on the source page. Excerpt: “EU pricing changes – not Tokenized / no Authentication Year Scope Germany Dom/Intra Germany Inter Rest of Europe Dom/Intra Rest of Europe Inter Current CoF 7bps (cap €70 – decline only) — 5bps (cap €50) — Jan 2027 C” Open the source to confirm whether this is a real fee or rule change.",
+      "old_value": null,
+      "new_value": null,
+      "trigger": "network_policy_update",
+      "effective_date": null,
+      "detected_at": "2027-01-01T18:00:06.444702+00:00",
       "source_name": "Braintree/PayPal — Card network updates Fall 2026",
       "source_url": "https://developer.paypal.com/braintree/articles/risk-and-security/compliance/network-updates/fall/2026",
       "old_snippet": "Braintree SDK Docs Risk and Security Overview Chargebacks and Retrievals Overview Disputing Chargebacks Reducing Chargebacks Chargeback Reason Codes Card Brand Monitoring Programs Overview Visa Programs Visa Acquirer Monitoring Program Visa Fraud Monitoring Programs Mastercard Pr",
