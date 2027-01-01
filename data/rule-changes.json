@@ -11,7 +11,7 @@
       "CA",
       "JP"
     ],
-    "last_updated": "2026-12-31T23:19:59.709301+00:00"
+    "last_updated": "2027-01-01T09:31:28.793087+00:00"
   },
   "changes": [
     {
@@ -1209,6 +1209,32 @@
       "source_url": "https://merchants.fiserv.com/en-us/partner-solutions/card-brand-updates",
       "old_snippet": "Radware Bot Manager Captcha Let's make sure you're human Why am I seeing this? This image, known as a CAPTCHA, is designed to distinguish humans from bots through a series of images, words, and/or number-letter combinations. I'm human; why am I getting CAPTCHAs? 1. If you are att",
       "new_snippet": "nt Token Fee Cross Border: Effective July 2026, Visa will assess a Card-Present Token Fee on all domestic and cross-border approved Visa card-present token authorizations.",
+      "reviewed": false,
+      "auto_detected": true,
+      "impact_analysis": null
+    },
+    {
+      "id": "chg_bt_netupd_fall26_1798795886",
+      "market": "US",
+      "network": "Both",
+      "category": "scheme_fee",
+      "cnp": true,
+      "fee_type": "tokenization",
+      "card_type": "debit",
+      "verticals": [
+        "b2b"
+      ],
+      "title": "Braintree/PayPal: new content mentioning tokeni",
+      "summary": "New text appeared on the source page. Excerpt: “EU pricing changes – not Tokenized / no Authentication Year Scope Germany Dom/Intra Germany Inter Rest of Europe Dom/Intra Rest of Europe Inter Current CoF 7bps (cap €70 – decline only) — 5bps (cap €50) — Jan 2027 C” Open the source to confirm whether this is a real fee or rule change.",
+      "old_value": null,
+      "new_value": null,
+      "trigger": "network_policy_update",
+      "effective_date": null,
+      "detected_at": "2027-01-01T09:31:26.408753+00:00",
+      "source_name": "Braintree/PayPal — Card network updates Fall 2026",
+      "source_url": "https://developer.paypal.com/braintree/articles/risk-and-security/compliance/network-updates/fall/2026",
+      "old_snippet": "Braintree SDK Docs Risk and Security Overview Chargebacks and Retrievals Overview Disputing Chargebacks Reducing Chargebacks Chargeback Reason Codes Card Brand Monitoring Programs Overview Visa Programs Visa Acquirer Monitoring Program Visa Fraud Monitoring Programs Mastercard Pr",
+      "new_snippet": "EU pricing changes – not Tokenized / no Authentication Year Scope Germany Dom/Intra Germany Inter Rest of Europe Dom/Intra Rest of Europe Inter Current CoF 7bps (cap €70 – decline only) — 5bps (cap €50) — Jan 2027 C",
       "reviewed": false,
       "auto_detected": true,
       "impact_analysis": null
